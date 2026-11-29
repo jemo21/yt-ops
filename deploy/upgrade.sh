@@ -35,4 +35,5 @@ install -m 755 deploy/autoupdate.sh /usr/local/bin/yt-ops-autoupdate
 echo "*/15 * * * * root /usr/local/bin/yt-ops-autoupdate >> /var/log/yt-ops-update.log 2>&1" > /etc/cron.d/yt-ops-update
 
 docker compose up -d --build --remove-orphans
+docker compose up -d --force-recreate --no-deps caddy
 echo "upgrade done"

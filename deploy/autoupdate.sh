@@ -9,5 +9,6 @@ after=$(git rev-parse HEAD)
 if [ "$before" != "$after" ]; then
   echo "$(date -Is) updating $before -> $after"
   docker compose up -d --build
+  docker compose up -d --force-recreate --no-deps caddy
   [ -x deploy/post-update.sh ] && bash deploy/post-update.sh || true
 fi
