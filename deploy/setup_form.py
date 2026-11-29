@@ -34,10 +34,10 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>YT Ops keys</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;color:#16171B}}
 label{{display:block;margin:18px 0 6px;font-weight:600}}input{{width:100%;padding:10px;font-size:16px;box-sizing:border-box;border:1px solid #bbb;border-radius:8px}}
-.s{{color:#1E7A55;font-weight:400}}.m{{color:#B4235A;font-weight:400}}
+.sec{{-webkit-text-security:disc}}.s{{color:#1E7A55;font-weight:400}}.m{{color:#B4235A;font-weight:400}}
 button{{margin-top:24px;padding:14px 24px;font-size:17px;border:0;border-radius:8px;background:#2B4BD6;color:#fff}}p.note{{color:#555}}</style></head>
 <body><h1>YT Ops keys</h1>{msg}<p class="note">Paste only the keys you want to add or change. Empty boxes keep what is saved. Keys stay on this server.</p>
-<form method="post" action="/keys?code={code}" onkeydown="return event.key!='Enter'">{inputs}<button type="submit">Save</button></form></body></html>"""
+<form method="post" action="/keys?code={code}" autocomplete="off" onkeydown="return event.key!='Enter'">{inputs}<button type="submit">Save</button></form></body></html>"""
 
 
 def current():
@@ -67,7 +67,8 @@ class H(BaseHTTPRequestHandler):
         inputs = "".join(
             f'<label for="{k}">{html.escape(label)} '
             f'{"<span class=s>(saved)</span>" if vals.get(k) else "<span class=m>(missing)</span>"}</label>'
-            f'<input id="{k}" name="{k}" type="{"password" if secret else "text"}" autocomplete="off">'
+            f'<input id="f_{k}" name="{k}" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore '
+            f'spellcheck="false" {"class=sec" if secret else ""} readonly onfocus="this.removeAttribute(\'readonly\')">'
             for k, label, secret in FIELDS)
         return PAGE.format(code=html.escape(CODE), inputs=inputs, msg=msg)
 
