@@ -24,17 +24,18 @@ if [ ! -f .env ]; then
   cp .env.example .env
   sed -i "s|^DOMAIN=.*|DOMAIN=${DOMAIN}|" .env
   sed -i "s|^PRODUCER_TOKEN=.*|PRODUCER_TOKEN=$(openssl rand -hex 24)|" .env
+  echo "SETUP_CODE=${SETUP_CODE}" >> .env
   chmod 600 .env
 fi
 
-# 4. Start HTTPS + the one-time key form
-SETUP_CODE="$SETUP_CODE" docker compose --profile setup up -d caddy setup
+# 4. Start HTTPS + the key form
+docker compose up -d caddy keys
 
 # 5. Wait for the keys, then start everything and load the workflows
 until [ -f "$APP/.configured" ]; do sleep 10; done
-docker compose --profile setup stop setup || true
-docker compose up -d --build n8n producer caddy
+docker compose up -d --build
 sleep 40
 docker compose exec -T n8n n8n import:workflow --separate --input=/import || true
 docker compose restart n8n
+bash "$APP/deploy/upgrade.sh"   # .env watcher + auto-updates
 echo "yt-ops ready at https://${DOMAIN}"

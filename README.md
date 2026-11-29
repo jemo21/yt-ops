@@ -24,7 +24,7 @@ Goes with the "YouTube automation playbook" doc. Follow its Option A steps 1–6
 1. Create a DuckDNS subdomain and copy your DuckDNS token.
 2. Fill in `deploy/cloud-config.template.yml` (subdomain, token, a long random setup code).
 3. Create a Hetzner server (Ubuntu 24.04, 4 GB RAM) and paste that into **Cloud config**.
-4. After about 5 minutes, open `https://<subdomain>.duckdns.org/setup?code=<setup code>` and paste your keys. The system then starts itself and loads the n8n workflows.
+4. After about 5 minutes, open `https://<subdomain>.duckdns.org/keys?code=<setup code>` and paste your keys. The system then starts itself and loads the n8n workflows.
 
 ## Server quick start (manual)
 

@@ -1,7 +1,7 @@
 {$DOMAIN} {
-	# one-time key form (switched off after setup)
-	handle /setup* {
-		reverse_proxy setup:9000
+	# key form (protected by SETUP_CODE)
+	handle /keys* {
+		reverse_proxy keys:9000
 	}
 	# finished videos and thumbnails, needed by Instagram/Facebook and Seedance
 	handle_path /files/* {

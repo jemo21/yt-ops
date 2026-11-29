@@ -41,13 +41,12 @@ services:
       - ./data/files:/srv/files
       - caddy_data:/data
 
-  # one-time key form, only started by deploy/bootstrap.sh
-  setup:
-    profiles: ["setup"]
+  # key form at https://<domain>/keys?code=<SETUP_CODE>
+  keys:
     image: python:3.12-slim
+    restart: unless-stopped
     command: ["python", "/opt/yt-ops/deploy/setup_form.py"]
-    environment:
-      - SETUP_CODE=${SETUP_CODE:-}
+    env_file: .env
     volumes:
       - ./:/opt/yt-ops
 
