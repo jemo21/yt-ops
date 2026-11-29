@@ -17,16 +17,23 @@
           "mode": "list"
         },
         "event": "fileCreated",
-        "options": {}
+        "options": {},
+        "authentication": "oAuth2"
       },
-      "id": "ce8d576f-9086-4487-b1f5-b2437f985598",
+      "id": "1edc3b0f-0561-41ff-929e-165b58cb7ddd",
       "name": "New file in Drive folder",
       "type": "n8n-nodes-base.googleDriveTrigger",
       "typeVersion": 1,
       "position": [
         0,
         300
-      ]
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "54bLeH4pbcSPaud1",
+          "name": "Google Drive account"
+        }
+      }
     },
     {
       "parameters": {
@@ -36,16 +43,23 @@
           "value": "={{ $json.id }}",
           "mode": "id"
         },
-        "options": {}
+        "options": {},
+        "authentication": "oAuth2"
       },
-      "id": "6fe5e43d-a462-4847-989f-f62bf4a9e01a",
+      "id": "1a98b6c2-da15-4c7e-92f8-8b1b04acf6e9",
       "name": "Download from Drive",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
         220,
         300
-      ]
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "54bLeH4pbcSPaud1",
+          "name": "Google Drive account"
+        }
+      }
     },
     {
       "parameters": {
@@ -54,7 +68,7 @@
         "dataPropertyName": "data",
         "options": {}
       },
-      "id": "daac6e34-ba85-4101-86d3-e79b4268b112",
+      "id": "5fe005f5-b265-4a87-9d59-1eb76403296a",
       "name": "Save to clip bank",
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,

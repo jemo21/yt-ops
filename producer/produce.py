@@ -275,7 +275,7 @@ def produce(row, skip_ai=False):
             img = work / f"scene_{i:03}.png"
             if not img.exists():
                 gemini_image(f"{style}. {expand_cast(sc['prompt'])}", aspect, img)
-            if sc.get("motion") and motion_used < MAX_MOTION_SHOTS and not skip_ai:
+            if sc.get("motion") and motion_used < MAX_MOTION_SHOTS and not skip_ai and FAL_KEY:
                 raw = work / f"motion_{i:03}.mp4"
                 seedance_clip(img, sc["prompt"], min(max(per_scene, 4), 10), aspect, raw)
                 video_to_clip(raw, per_scene, w, h, part)

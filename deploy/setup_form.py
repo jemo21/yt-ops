@@ -65,7 +65,7 @@ class H(BaseHTTPRequestHandler):
     def page(self, msg=""):
         vals = current()
         inputs = "".join(
-            f'<label for="{k}">{html.escape(label)} '
+            f'<label for="f_{k}">{html.escape(label)} '
             f'{"<span class=s>(saved)</span>" if vals.get(k) else "<span class=m>(missing)</span>"}</label>'
             f'<input id="f_{k}" name="{k}" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore '
             f'spellcheck="false" {"class=sec" if secret else ""} readonly onfocus="this.removeAttribute(\'readonly\')">'
