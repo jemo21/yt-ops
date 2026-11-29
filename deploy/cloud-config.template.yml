@@ -1,0 +1,13 @@
+#cloud-config
+# Paste this into Hetzner's "Cloud config" box when creating the server.
+# Replace the three values in CAPITALS first.
+write_files:
+  - path: /root/yt-ops.conf
+    permissions: '0600'
+    content: |
+      DUCKDNS_SUBDOMAIN=YOUR_SUBDOMAIN
+      DUCKDNS_TOKEN=YOUR_DUCKDNS_TOKEN
+      SETUP_CODE=YOUR_SETUP_CODE
+      REPO_URL=https://github.com/jemo21/yt-ops.git
+runcmd:
+  - [bash, -c, "curl -fsSL https://raw.githubusercontent.com/jemo21/yt-ops/main/deploy/bootstrap.sh -o /root/bootstrap.sh && nohup bash /root/bootstrap.sh > /var/log/yt-ops-bootstrap.log 2>&1 &"]

@@ -1,0 +1,55 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - N8N_HOST=${DOMAIN}
+      - N8N_PROTOCOL=https
+      - WEBHOOK_URL=https://${DOMAIN}/
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - TZ=Asia/Kolkata
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./data:/data
+      - ./n8n:/import:ro
+
+  producer:
+    build: ./producer
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - OUT_DIR=/data/files
+      - CLIPS_DIR=/data/clips
+      - MUSIC_DIR=/data/music
+      - PUBLIC_BASE_URL=https://${DOMAIN}
+    volumes:
+      - ./data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - ./data/files:/srv/files
+      - caddy_data:/data
+
+  # one-time key form, only started by deploy/bootstrap.sh
+  setup:
+    profiles: ["setup"]
+    image: python:3.12-slim
+    command: ["python", "/opt/yt-ops/deploy/setup_form.py"]
+    environment:
+      - SETUP_CODE=${SETUP_CODE:-}
+    volumes:
+      - ./:/opt/yt-ops
+
+volumes:
+  n8n_data:
+  caddy_data:

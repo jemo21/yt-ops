@@ -1,0 +1,51 @@
+# YouTube automation starter kit
+
+Goes with the "YouTube automation playbook" doc. Follow its Option A steps 1–6, using this kit.
+
+## What is inside
+
+| Path | What it is |
+| --- | --- |
+| `docker-compose.yml`, `Caddyfile`, `.env.example` | Server: n8n + producer + HTTPS |
+| `producer/` | Python service: images (Nano Banana), motion (Seedance), voice (ElevenLabs / Azure), captions (Whisper), render (FFmpeg), thumbnail |
+| `n8n/01_research_and_script.json` | Daily 6 am: trends → Claude scripts → Sheet |
+| `n8n/02a_produce_publish_gta.json` | Every 2 h: render → Telegram approval → YouTube + Instagram, GTA channel |
+| `n8n/02b_produce_publish_kids.json` | Same for the kids channel (copy it again for kids_hi in month 2 and change `MY_CHANNELS`) |
+| `content_board_template.csv` | Import into Google Sheets; name the tab `board` |
+| `prompts/scriptwriter.md` | Channel rules + output format, shared by n8n and Claude |
+| `strategy.md` | Living strategy file; the weekly analyst updates it |
+| `claude-tasks/` | The 4 Claude scheduled task prompts (Option B) |
+| `tools/board.py`, `tools/publish.py` | Sheet and YouTube helpers for Claude tasks |
+
+## Server quick start
+
+```bash
+curl -fsSL https://get.docker.com | sh
+cp .env.example .env && nano .env      # fill in domain + keys
+mkdir -p data/files data/clips data/music/gta data/music/kids_en
+docker compose up -d --build
+```
+
+Open `https://<your-domain>`, create the n8n owner account, add credentials, then import the 3 workflow files.
+
+## Things to know
+
+- **One YouTube credential per channel.** In workflow 02a choose the credential signed in as the GTA channel; in 02b, the kids channel.
+- **Gameplay clips:** put your own GTA 6 recordings in `data/clips/` with descriptive names, e.g. `lucia_beach_01.mp4` or `police_chase_night_02.mp4`. The script picks clips by these words. To sync from Google Drive automatically, install `rclone` and add a cron job: `rclone sync gdrive:GTA-clips ./data/clips`.
+- **Music:** drop YouTube Audio Library mp3 files into `data/music/<channel>/`.
+- **Facebook Reels:** in Instagram, open Accounts Center and turn on automatic sharing of Reels to your Facebook Page. Every Reel the workflow posts then appears on Facebook too.
+- **Check model names once.** Google and fal rename models often. Confirm `IMAGE_MODEL`, `THUMB_MODEL` and `SEEDANCE_MODEL` in AI Studio and on fal's Seedance page before the first run.
+- **Stuck row?** If a row stays in `Rendering` for more than an hour, set it back to `Scripted`.
+- **Test mode:** with `PUBLISH_MODE=private` everything uploads as private. Switch to `public` after 5 good test videos.
+- **Errors:** in n8n Settings, set an Error Workflow that sends a Telegram message, so failures reach your phone.
+
+## Option B (Claude scheduled tasks)
+
+1. Push this folder to a private GitHub repo called `yt-ops`.
+2. Create a Google service account, share the Sheet with its email as Editor, and keep its JSON key.
+3. In Claude's scheduled tasks, create one task per file in `claude-tasks/`. Select the repo and the vidIQ connector, and add these environment variables:
+   - `SHEET_ID`, `GOOGLE_SA_JSON`
+   - `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN_GTA`, `YT_REFRESH_TOKEN_KIDS_EN`
+   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+   - the API keys from `.env`
+4. Keep the backup producer and publisher paused while n8n is healthy.

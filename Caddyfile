@@ -1,0 +1,15 @@
+{$DOMAIN} {
+	# one-time key form (switched off after setup)
+	handle /setup* {
+		reverse_proxy setup:9000
+	}
+	# finished videos and thumbnails, needed by Instagram/Facebook and Seedance
+	handle_path /files/* {
+		root * /srv/files
+		file_server
+	}
+	# everything else goes to n8n
+	handle {
+		reverse_proxy n8n:5678
+	}
+}

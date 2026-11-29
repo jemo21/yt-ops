@@ -1,0 +1,342 @@
+{
+  "name": "01 Research and script",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "e885c87f-e80f-497a-a0ec-b9118d9de9bb",
+      "name": "Daily 6 am IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "board",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "95407c2e-8241-46da-a628-0a22160d2f8c",
+      "name": "Read past videos",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Decide what to write today (for tomorrow's posts) and collect past titles.\nconst past = $input.all().map(i => i.json).filter(r => r.title);\nconst recent = (ch) => past.filter(r => r.channel === ch).slice(-30).map(r => r.title);\nconst tomorrow = new Date(Date.now() + 864e5).getDay(); // 0 Sun ... 6 Sat\nconst weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();\n\n// Edit this table to change channels and frequency.\nconst channels = [\n  { channel: 'gta', language: 'en', query: 'GTA 6', enabled: true,\n    formats: ['short', ...([3, 6].includes(tomorrow) ? ['long'] : [])] },\n  { channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,\n    formats: [...([2, 5].includes(tomorrow) ? ['long'] : []), ...([1, 3, 5].includes(tomorrow) ? ['short'] : [])] },\n  { channel: 'kids_hi', language: 'hi', query: 'hindi moral story for kids', enabled: false, // switch on in month 2\n    formats: [...([0, 3].includes(tomorrow) ? ['long'] : []), ...([2, 4, 6].includes(tomorrow) ? ['short'] : [])] },\n];\nreturn channels.filter(c => c.enabled && c.formats.length)\n  .map(c => ({ json: { ...c, publishedAfter: weekAgo, past_titles: recent(c.channel) } }));\n"
+      },
+      "id": "0c440343-fb41-49d8-a51b-2383e932ace9",
+      "name": "Build channel jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/search",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.query }}"
+            },
+            {
+              "name": "type",
+              "value": "video"
+            },
+            {
+              "name": "order",
+              "value": "viewCount"
+            },
+            {
+              "name": "maxResults",
+              "value": "20"
+            },
+            {
+              "name": "publishedAfter",
+              "value": "={{ $json.publishedAfter }}"
+            },
+            {
+              "name": "relevanceLanguage",
+              "value": "={{ $json.language }}"
+            }
+          ]
+        }
+      },
+      "id": "798566d6-be03-4afc-bdf3-d4e3266336d5",
+      "name": "YouTube: what is trending",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst job = $('Build channel jobs').item.json;\nconst trending = ($json.items || []).map(v => `- ${v.snippet.title} (${v.snippet.channelTitle})`).join('\\n');\nconst user = `Channel: ${job.channel}\\nLanguage: ${job.language}\\nWrite these videos for tomorrow: ${job.formats.join(', ')}\\n\\n` +\n  `Top videos on this subject in the last 7 days (learn what topics and hooks work; never copy):\\n${trending}\\n\\n` +\n  `Our last 30 titles on this channel (do not repeat):\\n${job.past_titles.map(t => '- ' + t).join('\\n') || '- none yet'}`;\nreturn { json: { ...job, user_prompt: user } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "de32b02b-662d-42eb-8c3b-1ad652c40c67",
+      "name": "Pack trend context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.ANTHROPIC_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: \"You are the head writer for two YouTube channels. Write original, high-quality videos that a human editor would be proud of. Never write generic, repetitive or template-feeling content.\\n\\n## Channels\\n\\n### gta: \\\"Things I Noticed\\\" (English)\\n- Brand promise: small details, hidden features, comparisons (GTA 5 vs GTA 6), physics experiments, Easter eggs and surprising numbers from GTA 6.\\n- Voice: curious friend pointing things out. Short sentences. No hype words like \\\"INSANE\\\" more than once per video.\\n- Shorts: 22\\u201335 seconds, about 70\\u201390 words. Hook in the first sentence, no greeting. End with a question to drive comments.\\n- Long videos: 12\\u201320 minutes, about 1,800\\u20132,800 words, structured as a numbered list of 25\\u201340 details. Open with the 3 best details teased in the first 20 seconds.\\n- Footage: our own gameplay only. Every scene is {\\\"clip\\\": \\\"auto\\\", \\\"keywords\\\": [2\\u20133 lowercase words that describe the needed footage]}.\\n- Hard rules: no story spoilers, no endings, no plot reveals, no cutscene-only scenes. Never open on violence; the first 10 seconds must show no graphic violence. No leaked or pre-release material. Commentary about real people (streamers, Rockstar staff) is allowed; never imitate their voices or invent quotes.\\n\\n### kids_en and kids_hi: original story channel\\n- Cast (keep looks and personalities identical every time):\\n  - Gullu: a curious little grey elephant with a red scarf\\n  - Jugnu: a shy firefly whose light glows brighter when he is brave\\n  - Daadi Kachhua: a wise grandmother tortoise with round glasses\\n  - Setting: a village pond with a banyan tree, soft dawn and dusk colours\\n- Art style line, start every image prompt with it: \\\"Soft 2D picture-book illustration, warm watercolour textures, gentle pastel palette, rounded friendly shapes, original characters\\\"\\n- Episodes: 5\\u20138 minutes, about 700\\u20131,000 words. One clear value per episode (sharing, honesty, patience, courage, kindness, gratitude). Calm pacing, gentle humour, no scary scenes, no violence, no meanness without consequence and repair, no products, no brands.\\n- Kids Shorts: a 30\\u201345 second teaser of an episode for parents, ending \\\"Full story on the channel.\\\"\\n- kids_hi language: simple Hindustani that both Hindi and Urdu speakers understand. Avoid heavy Sanskrit or heavy Persian words. Script in Devanagari. Title as \\\"Devanagari | Urdu script | English\\\".\\n- Public-domain retellings are welcome with our cast: Panchatantra, Jataka, Aesop, Akbar-Birbal, Tenali Raman, folk tales. Never retell modern copyrighted books or shows.\\n- Never name or describe existing characters (Disney, Pixar, anime, Peppa, Bluey, Doraemon and so on).\\n- Scenes: one scene every 8\\u201315 seconds of narration. Mark at most 3 scenes per video with \\\"motion\\\": true (opening shot and key emotional moments).\\n\\n## Originality check\\nYou receive the titles of past videos. Do not repeat a topic, angle or title pattern used in the last 30 videos. Vary hooks: question, surprising number, contrast, mini-story, challenge.\\n\\n## Output\\nReturn ONLY a JSON array, no prose. Each element:\\n{\\n  \\\"channel\\\": \\\"gta\\\" | \\\"kids_en\\\" | \\\"kids_hi\\\",\\n  \\\"language\\\": \\\"en\\\" | \\\"hi\\\",\\n  \\\"format\\\": \\\"short\\\" | \\\"long\\\",\\n  \\\"topic\\\": \\\"one line\\\",\\n  \\\"title\\\": \\\"under 70 characters, no clickbait lies\\\",\\n  \\\"description\\\": \\\"2\\u20134 sentences + 3 hashtags\\\",\\n  \\\"tags\\\": \\\"comma,separated,10 tags\\\",\\n  \\\"script\\\": \\\"the full narration exactly as it will be spoken\\\",\\n  \\\"scene_prompts\\\": [ ... scene objects as described above ... ],\\n  \\\"thumbnail_prompt\\\": \\\"one vivid image prompt, bold simple composition, room for 3 big words\\\",\\n  \\\"thumbnail_text\\\": \\\"max 3 words\\\",\\n  \\\"made_for_kids\\\": true | false,\\n  \\\"synthetic\\\": false\\n}\\nSet made_for_kids true for every kids_en and kids_hi item, false for gta. Set synthetic true only if a scene is meant to look photorealistic.\\n\", messages: [{ role: 'user', content: $json.user_prompt }] }) }}"
+      },
+      "id": "dc5d1168-0400-431c-9296-dc0500c10f35",
+      "name": "Claude: write scripts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Turn Claude's JSON answer into one Sheet row per video.\nconst out = [];\nfor (const item of $input.all()) {\n  const text = (item.json.content || []).map(c => c.text || '').join('');\n  const start = text.indexOf('['), end = text.lastIndexOf(']');\n  let videos = [];\n  try { videos = JSON.parse(text.slice(start, end + 1)); } catch (e) { continue; }\n  for (const v of videos) {\n    out.push({ json: {\n      id: `${v.channel}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,\n      status: 'Scripted', created: new Date().toISOString().slice(0, 10),\n      channel: v.channel, language: v.language, format: v.format, topic: v.topic,\n      title: v.title, description: v.description, tags: v.tags, script: v.script,\n      scene_prompts: JSON.stringify(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,\n      thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,\n      synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',\n      youtube_id: '', instagram_id: '', notes: 'written by n8n'\n    }});\n  }\n}\nreturn out;\n"
+      },
+      "id": "76de3a09-2b3a-427c-a9fe-ca22839a76c6",
+      "name": "Parse scripts into rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "board",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "571c5b72-cdad-41cd-a123-0c6f7bec19d6",
+      "name": "Add rows to board",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { n: $input.all().length } }];"
+      },
+      "id": "0607695e-9107-4158-a0da-7cd855985c6c",
+      "name": "Count",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ '📝 ' + $json.n + ' new scripts are on the board.' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7d49a529-7b83-4560-8dd3-202c6fddd8f6",
+      "name": "Tell me",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Daily 6 am IST": {
+      "main": [
+        [
+          {
+            "node": "Read past videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read past videos": {
+      "main": [
+        [
+          {
+            "node": "Build channel jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build channel jobs": {
+      "main": [
+        [
+          {
+            "node": "YouTube: what is trending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube: what is trending": {
+      "main": [
+        [
+          {
+            "node": "Pack trend context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pack trend context": {
+      "main": [
+        [
+          {
+            "node": "Claude: write scripts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: write scripts": {
+      "main": [
+        [
+          {
+            "node": "Parse scripts into rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse scripts into rows": {
+      "main": [
+        [
+          {
+            "node": "Add rows to board",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add rows to board": {
+      "main": [
+        [
+          {
+            "node": "Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count": {
+      "main": [
+        [
+          {
+            "node": "Tell me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "pinData": {}
+}
