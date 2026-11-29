@@ -4,7 +4,7 @@ kids_hi: off   <!-- change to "on" in month 2 -->
 
 ## Channels
 - gta: Things I Noticed, UCAPqFhW_cRjvNy-XTkjNw-Q, English
-- kids_en: (add channel ID after creating it)
+- kids_en: Gullu & Friends, UCY--TQWOasZ7MgZbx2eH2lw, English (@GulluFriends)
 - kids_hi: (add channel ID in month 2)
 
 ## Goals
