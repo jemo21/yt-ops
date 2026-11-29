@@ -45,6 +45,24 @@ MAX_MOTION_SHOTS = int(os.environ.get("MAX_MOTION_SHOTS", "3"))
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
 
 SIZES = {"long": (1920, 1080, "16:9"), "short": (1080, 1920, "9:16")}
+
+KIDS_STYLE = ("Soft 2D picture-book illustration, warm watercolour textures, gentle pastel "
+              "palette, rounded friendly shapes, original characters, no text")
+STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE}
+# Expanded inside every image prompt so the cast looks the same in every scene.
+CHARACTERS = {
+    "Gullu": "Gullu (a small grey baby elephant with big pink-lined ears and a red knitted scarf)",
+    "Jugnu": "Jugnu (a tiny round firefly with big shy eyes and a soft yellow glowing tail)",
+    "Daadi Kachhua": "Daadi Kachhua (an old grandmother tortoise with a brown patterned shell and round gold glasses)",
+    "the pond": "the village pond with lotus leaves beside a giant banyan tree",
+}
+
+
+def expand_cast(prompt):
+    for name, desc in CHARACTERS.items():
+        if name in prompt and desc not in prompt:
+            prompt = prompt.replace(name, desc, 1)
+    return prompt
 BLOCKED_WORDS = ["disney", "pixar", "naruto", "goku", "pokemon", "pikachu", "marvel",
                  "spider-man", "elsa", "mickey", "peppa", "bluey", "doraemon", "shinchan"]
 
@@ -232,7 +250,7 @@ def produce(row, skip_ai=False):
     w, h, aspect = SIZES[fmt]
     work = OUT_DIR / "work" / rid
     work.mkdir(parents=True, exist_ok=True)
-    style = row.get("style", "")
+    style = row.get("style") or STYLES.get(row.get("channel", ""), "")
     scenes = row["scene_prompts"]
     if isinstance(scenes, str):
         scenes = json.loads(scenes)
@@ -256,7 +274,7 @@ def produce(row, skip_ai=False):
         else:
             img = work / f"scene_{i:03}.png"
             if not img.exists():
-                gemini_image(f"{style}. {sc['prompt']}", aspect, img)
+                gemini_image(f"{style}. {expand_cast(sc['prompt'])}", aspect, img)
             if sc.get("motion") and motion_used < MAX_MOTION_SHOTS and not skip_ai:
                 raw = work / f"motion_{i:03}.mp4"
                 seedance_clip(img, sc["prompt"], min(max(per_scene, 4), 10), aspect, raw)
@@ -279,7 +297,7 @@ def produce(row, skip_ai=False):
 
     thumb = OUT_DIR / f"{rid}_thumb.png"
     if row.get("thumbnail_prompt") and not thumb.exists():
-        gemini_image(f"{style}. {row['thumbnail_prompt']}", "16:9", thumb, THUMB_MODEL)
+        gemini_image(f"{style}. {expand_cast(row['thumbnail_prompt'])}", "16:9", thumb, THUMB_MODEL)
 
     return {
         "id": rid,

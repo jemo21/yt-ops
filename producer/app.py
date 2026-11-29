@@ -9,6 +9,7 @@ import os
 import threading
 import traceback
 import uuid
+from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 
@@ -38,6 +39,20 @@ def worker(job_id, row):
 @app.get("/health")
 def health():
     return {"ok": True}
+
+
+@app.get("/clips")
+def clips(x_token: str = Header(default="")):
+    """List gameplay clips with their notes, so scripts describe only real footage."""
+    check(x_token)
+    root = Path(os.environ.get("CLIPS_DIR", "/data/clips"))
+    out = []
+    for f in sorted(root.rglob("*.mp4")):
+        note = f.with_suffix(".txt")
+        out.append({"file": f.name,
+                    "note": note.read_text(encoding="utf-8").strip() if note.exists() else "",
+                    "added": int(f.stat().st_mtime)})
+    return {"clips": out[-150:]}
 
 
 @app.post("/produce")

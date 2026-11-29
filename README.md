@@ -11,13 +11,22 @@ Goes with the "YouTube automation playbook" doc. Follow its Option A steps 1–6
 | `n8n/01_research_and_script.json` | Daily 6 am: trends → Claude scripts → Sheet |
 | `n8n/02a_produce_publish_gta.json` | Every 2 h: render → Telegram approval → YouTube + Instagram, GTA channel |
 | `n8n/02b_produce_publish_kids.json` | Same for the kids channel (copy it again for kids_hi in month 2 and change `MY_CHANNELS`) |
-| `content_board_template.csv` | Import into Google Sheets; name the tab `board` |
+| `content_board_template.csv` | Import into Google Sheets; name the tab `board`. Holds the first 4 Gullu & Friends episodes and 3 teaser Shorts, ready to produce |
+| `GTA_SHOT_LIST.md` | What to record each week for the GTA channel |
+| `n8n/03_clips_from_drive.json` | Copies new clips from your Drive folder "GTA clips" to the server |
 | `prompts/scriptwriter.md` | Channel rules + output format, shared by n8n and Claude |
 | `strategy.md` | Living strategy file; the weekly analyst updates it |
 | `claude-tasks/` | The 4 Claude scheduled task prompts (Option B) |
 | `tools/board.py`, `tools/publish.py` | Sheet and YouTube helpers for Claude tasks |
 
-## Server quick start
+## Server install (the easy way)
+
+1. Create a DuckDNS subdomain and copy your DuckDNS token.
+2. Fill in `deploy/cloud-config.template.yml` (subdomain, token, a long random setup code).
+3. Create a Hetzner server (Ubuntu 24.04, 4 GB RAM) and paste that into **Cloud config**.
+4. After about 5 minutes, open `https://<subdomain>.duckdns.org/setup?code=<setup code>` and paste your keys. The system then starts itself and loads the n8n workflows.
+
+## Server quick start (manual)
 
 ```bash
 curl -fsSL https://get.docker.com | sh
