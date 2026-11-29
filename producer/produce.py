@@ -292,10 +292,11 @@ def produce(row, skip_ai=False):
             log(f"captions skipped: {e}")
             srt = None
 
-    final = OUT_DIR / f"{rid}.mp4"
+    safe = rid.replace("_", "-")  # underscores break Telegram links
+    final = OUT_DIR / f"{safe}.mp4"
     assemble(parts, voice, srt, pick_music(row.get("channel", "default")), w, h, final)
 
-    thumb = OUT_DIR / f"{rid}_thumb.png"
+    thumb = OUT_DIR / f"{safe}-thumb.png"
     if row.get("thumbnail_prompt") and not thumb.exists():
         gemini_image(f"{style}. {expand_cast(row['thumbnail_prompt'])}", "16:9", thumb, THUMB_MODEL)
 
