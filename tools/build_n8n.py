@@ -298,7 +298,7 @@ def build02(label, fname, chans):
     # ---- publish branch ----
     code(w, "Pick approved rows", (r"""
     const MY_CHANNELS = """ + json.dumps(chans) + r"""; // one copy of this workflow per YouTube channel
-    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Approved' && MY_CHANNELS.includes(r.channel));
+    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Approved' && !r.youtube_id && MY_CHANNELS.includes(r.channel)); // never upload twice
     return rows.slice(0, 4).map(r => ({ json: r }));
     """), [440, 560])
     http(w, "Download video", [660, 560], "GET", "={{ $json.video_url }}", file_response=True)
@@ -319,13 +319,15 @@ def build02(label, fname, chans):
     http(w, "YouTube: set kids + AI flags", [1100, 560], "PUT",
          "https://www.googleapis.com/youtube/v3/videos",
          query=[("part", "status")], cred="youTubeOAuth2Api",
-         json_body="={{ JSON.stringify({ id: $json.id, status: { privacyStatus: $env.PUBLISH_MODE === 'public' ? 'public' : 'private', selfDeclaredMadeForKids: String($('Pick approved rows').item.json.made_for_kids).toLowerCase() === 'true', containsSyntheticMedia: String($('Pick approved rows').item.json.synthetic).toLowerCase() === 'true' } }) }}")
+         onError="continueRegularOutput",
+         json_body="={{ JSON.stringify({ id: $('YouTube: upload').item.json.uploadId, status: { privacyStatus: $env.PUBLISH_MODE === 'public' ? 'public' : 'private', selfDeclaredMadeForKids: String($('Pick approved rows').item.json.made_for_kids).toLowerCase() === 'true', containsSyntheticMedia: String($('Pick approved rows').item.json.synthetic).toLowerCase() === 'true' } }) }}")
     http(w, "Download thumbnail", [1320, 560], "GET",
-         "={{ $('Pick approved rows').item.json.thumbnail_url }}", file_response=True)
+         "={{ $('Pick approved rows').item.json.thumbnail_url }}", file_response=True,
+         onError="continueRegularOutput")
     http(w, "YouTube: set thumbnail", [1540, 560], "POST",
          "https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
-         query=[("videoId", "={{ $('YouTube: upload').item.json.id }}")],
-         cred="youTubeOAuth2Api", binary_body="data")
+         query=[("videoId", "={{ $('YouTube: upload').item.json.uploadId }}")],
+         cred="youTubeOAuth2Api", binary_body="data", onError="continueRegularOutput")
     if_node(w, "Short and Instagram set up?", "={{ $('Pick approved rows').item.json.format === 'short' && !!$env.IG_USER_ID && $env.IG_USER_ID !== '0' }}", "true", None, [1760, 560], typ="boolean")
     code(w, "Instagram caption", r"""
     const r = $('Pick approved rows').item.json;
@@ -347,7 +349,7 @@ def build02(label, fname, chans):
          query=[("creation_id", "={{ $json.id }}")], cred="facebookGraphApi")
     code(w, "Mark published", r"""
     const r = $('Pick approved rows').item.json;
-    return { json: { id: r.id, status: 'Published', youtube_id: $('YouTube: upload').item.json.id,
+    return { json: { id: r.id, status: 'Published', youtube_id: $('YouTube: upload').item.json.uploadId,
       published: new Date().toISOString().slice(0, 16), notes: $env.PUBLISH_MODE === 'public' ? 'live' : 'uploaded private (test mode)' } };
     """, [2860, 600], each=True)
     sheets_update(w, "Board: published", [3080, 600])
