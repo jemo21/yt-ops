@@ -21,6 +21,15 @@ KIDS_THUMB_STYLE = (
     "or scary. No text, no letters, no numbers, no logos, no border"
 )
 
+CAST_PORTRAIT = (
+    "Character portrait sticker for a children's picture-book series: {desc}. Head and shoulders, "
+    "centred, facing the viewer with a big happy friendly smile, bright cheerful 2D picture-book "
+    "art with clean outlines, vivid colours, soft warm light, plain solid {bg} background. "
+    "Only this one character. No text, no letters, no border"
+)
+CAST_ORDER = [("gullu", "Gullu", "light sky blue"), ("jugnu", "Jugnu", "soft lilac"),
+              ("daadi", "Daadi Kachhua", "pale mint green")]
+
 BRAND = {
     "kids_en": {"badge": "Gullu & Friends", "tag": {"long": "BEDTIME STORY", "short": "STORY SHORT"},
                 "badge_fill": (255, 107, 74), "tag_fill": (38, 166, 154),
@@ -77,8 +86,20 @@ def pill(draw, xy, text, f, fill, fg=(255, 255, 255), pad=(26, 10)):
     return h
 
 
-def design(art_path, dest, words, channel="kids_en", fmt="long"):
-    """Compose the final 1280x720 thumbnail from the model's art and up to 3 words."""
+def avatar(path, size, ring=6, ring_fill=(255, 255, 255)):
+    """Round sticker of a cast portrait with a white ring."""
+    img = cover(Image.open(path).convert("RGB"), size, size)
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
+    out = Image.new("RGBA", (size + ring * 2, size + ring * 2), (0, 0, 0, 0))
+    ImageDraw.Draw(out).ellipse((0, 0, size + ring * 2 - 1, size + ring * 2 - 1), fill=ring_fill)
+    out.paste(img, (ring, ring), mask)
+    return out
+
+
+def design(art_path, dest, words, channel="kids_en", fmt="long", cast=()):
+    """Compose the final 1280x720 thumbnail from the model's art and up to 3 words.
+    cast: portrait files of the series characters, shown as round stickers beside the badge."""
     b = BRAND.get(channel, BRAND["kids_en"])
     base = cover(Image.open(art_path).convert("RGB"))
 
@@ -94,8 +115,23 @@ def design(art_path, dest, words, channel="kids_en", fmt="long"):
     d = ImageDraw.Draw(layer)
     margin = 56
 
-    # Channel badge, top left: the same every time so parents recognise the series.
-    pill(d, (margin, 44), b["badge"], font(40, b"Bold"), b["badge_fill"])
+    # Cast stickers + channel badge, top left: the same every time so families recognise the series.
+    x = margin
+    size, ring, step = 108, 6, 82
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    stickers = [avatar(c, size, ring) for c in cast if c and Path(c).exists()]
+    for i, st in enumerate(stickers):
+        ImageDraw.Draw(shadow).ellipse((x + i * step + 3, 34 + 6, x + i * step + st.width + 3, 34 + 6 + st.height),
+                                       fill=(0, 0, 0, 110))
+    layer = Image.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(6)), layer)
+    for i, st in reversed(list(enumerate(stickers))):  # first character drawn on top
+        layer.alpha_composite(st, (x + i * step, 34))
+    d = ImageDraw.Draw(layer)
+    if stickers:
+        x += (len(stickers) - 1) * step + size + ring * 2 + 14
+    bf = font(40, b"Bold")
+    asc, desc = bf.getmetrics()
+    pill(d, (x, 34 + (size + ring * 2 - (asc + desc + 20)) // 2), b["badge"], bf, b["badge_fill"])
 
     # Title words: big, outlined, last line in the accent colour.
     words = (words or "").strip()

@@ -113,10 +113,16 @@ def check_prompt(prompt):
 
 # ---------- generation ----------
 
-def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL):
+def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=()):
+    """refs: image files the model should copy characters from (keeps the cast on-model)."""
     check_prompt(prompt)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    body = {"contents": [{"parts": [{"text": prompt}]}],
+    parts = [{"inline_data": {"mime_type": "image/png", "data": base64.b64encode(Path(r).read_bytes()).decode()}}
+             for r in refs]
+    if refs:
+        prompt = ("The attached images are the official character designs. Draw any of these characters "
+                  "exactly as they look there (same shape, colours and clothes). " + prompt)
+    body = {"contents": [{"parts": parts + [{"text": prompt}]}],
             "generationConfig": {"responseModalities": ["IMAGE"],
                                  "imageConfig": {"aspectRatio": aspect}}}
     r = requests.post(url, params={"key": GEMINI_KEY}, json=body, timeout=180)
@@ -327,7 +333,29 @@ def assemble(parts, voice, srt, music, w, h, dest):
 
 # ---------- main entry ----------
 
-THUMB_DESIGN_VERSION = "2"  # bump to redraw every thumbnail with a new design
+CAST_DIR = OUT_DIR / "cast"  # served at /files/cast/ so the owner can look at them
+
+
+def cast_portraits():
+    """One fixed portrait per character, made once and reused on every thumbnail.
+    To redesign a character, delete its file in data/files/cast/ and the next render makes a new one."""
+    CAST_DIR.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for slug, name, bg in thumbs.CAST_ORDER:
+        path = CAST_DIR / f"{slug}.png"
+        if not path.exists():
+            try:
+                desc = CHARACTERS[name]
+                gemini_image(thumbs.CAST_PORTRAIT.format(desc=desc, bg=bg), "1:1", path, THUMB_MODEL)
+                log(f"made cast portrait {path.name}")
+            except Exception as e:  # a missing sticker never blocks a render
+                log(f"cast portrait {slug} failed: {e}")
+                continue
+        out[slug] = path
+    return out
+
+
+THUMB_DESIGN_VERSION = "3"  # bump to redraw every thumbnail with a new design
 
 
 def make_thumbnail(row, safe, style, work):
@@ -344,10 +372,13 @@ def make_thumbnail(row, safe, style, work):
     if thumb.exists():
         return thumb
     if channel in thumbs.BRAND:
+        cast = cast_portraits()
+        refs = [cast[slug] for slug, name, _ in thumbs.CAST_ORDER if name in prompt and slug in cast]
         art = work / f"thumb-art-{key}.png"
         if not art.exists():
-            gemini_image(f"{thumbs.KIDS_THUMB_STYLE}. {expand_cast(prompt)}", "16:9", art, THUMB_MODEL)
-        thumbs.design(art, thumb, words, channel, row.get("format", "long"))
+            gemini_image(f"{thumbs.KIDS_THUMB_STYLE}. {expand_cast(prompt)}", "16:9", art, THUMB_MODEL, refs)
+        thumbs.design(art, thumb, words, channel, row.get("format", "long"),
+                      [cast.get(slug) for slug, _, _ in thumbs.CAST_ORDER])
     else:
         gemini_image(f"{style}. {expand_cast(prompt)}", "16:9", thumb, THUMB_MODEL)
     return thumb
