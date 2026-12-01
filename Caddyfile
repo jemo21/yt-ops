@@ -5,6 +5,8 @@
 	}
 	# finished videos and thumbnails, needed by Instagram/Facebook and Seedance
 	handle_path /files/* {
+		# channel artwork can be read by the browser while uploading it to YouTube Studio
+		header /brand/* Access-Control-Allow-Origin "*"
 		root * /srv/files
 		file_server
 	}
