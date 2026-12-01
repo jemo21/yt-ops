@@ -4,5 +4,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-no
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY produce.py app.py ./
+COPY fonts/ fonts/
+COPY produce.py app.py thumbs.py ./
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]

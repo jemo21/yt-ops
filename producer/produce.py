@@ -17,6 +17,7 @@ Each scene in scene_prompts is one of:
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -25,6 +26,8 @@ import time
 from pathlib import Path
 
 import requests
+
+import thumbs
 
 OUT_DIR = Path(os.environ.get("OUT_DIR", "/data/files"))
 CLIPS_DIR = Path(os.environ.get("CLIPS_DIR", "/data/clips"))
@@ -324,6 +327,32 @@ def assemble(parts, voice, srt, music, w, h, dest):
 
 # ---------- main entry ----------
 
+THUMB_DESIGN_VERSION = "2"  # bump to redraw every thumbnail with a new design
+
+
+def make_thumbnail(row, safe, style, work):
+    """Kids: bright art from the image model + branded words drawn by thumbs.py.
+    Other channels: the model's art as it comes. The file name carries a short hash of the
+    prompt, words and design version, so editing any of them on the board makes a new one."""
+    prompt = row.get("thumbnail_prompt")
+    if not prompt:
+        return None
+    channel = row.get("channel", "")
+    words = str(row.get("thumbnail_text") or "").strip()
+    key = hashlib.sha1(f"{THUMB_DESIGN_VERSION}|{prompt}|{words}|{channel}".encode()).hexdigest()[:6]
+    thumb = OUT_DIR / f"{safe}-thumb-{key}.png"
+    if thumb.exists():
+        return thumb
+    if channel in thumbs.BRAND:
+        art = work / f"thumb-art-{key}.png"
+        if not art.exists():
+            gemini_image(f"{thumbs.KIDS_THUMB_STYLE}. {expand_cast(prompt)}", "16:9", art, THUMB_MODEL)
+        thumbs.design(art, thumb, words, channel, row.get("format", "long"))
+    else:
+        gemini_image(f"{style}. {expand_cast(prompt)}", "16:9", thumb, THUMB_MODEL)
+    return thumb
+
+
 def produce(row, skip_ai=False):
     """Produce one video. Returns dict with public URLs and local paths."""
     rid = str(row["id"])
@@ -385,16 +414,14 @@ def produce(row, skip_ai=False):
     final = OUT_DIR / f"{safe}.mp4"
     assemble(parts, voice, srt, pick_music(row.get("channel", "default")), w, h, final)
 
-    thumb = OUT_DIR / f"{safe}-thumb.png"
-    if row.get("thumbnail_prompt") and not thumb.exists():
-        gemini_image(f"{style}. {expand_cast(row['thumbnail_prompt'])}", "16:9", thumb, THUMB_MODEL)
+    thumb = make_thumbnail(row, safe, style, work)
 
     return {
         "id": rid,
         "video_url": f"{PUBLIC_BASE_URL}/files/{final.name}",
-        "thumbnail_url": f"{PUBLIC_BASE_URL}/files/{thumb.name}" if thumb.exists() else "",
+        "thumbnail_url": f"{PUBLIC_BASE_URL}/files/{thumb.name}" if thumb and thumb.exists() else "",
         "video_path": str(final),
-        "thumbnail_path": str(thumb) if thumb.exists() else "",
+        "thumbnail_path": str(thumb) if thumb and thumb.exists() else "",
         "duration_sec": round(media_duration(final), 1),
         "motion_shots": motion_used,
     }
