@@ -67,13 +67,14 @@ WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
 
 SIZES = {"long": (1920, 1080, "16:9"), "short": (1080, 1920, "9:16")}
 
-KIDS_STYLE = ("Soft 2D picture-book illustration, warm watercolour textures, gentle pastel "
-              "palette, rounded friendly shapes, original characters, no text")
+# Matches the official cast portraits in data/files/cast/ (approved 1 Dec 2026).
+KIDS_STYLE = ("Bright, warm 2D picture-book illustration with clean outlines, rich friendly colours, "
+              "soft glowing light, rounded shapes, original characters, no text")
 STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE}
 # Expanded inside every image prompt so the cast looks the same in every scene.
 CHARACTERS = {
     "Gullu": "Gullu (a small grey baby elephant with big pink-lined ears and a red knitted scarf)",
-    "Jugnu": "Jugnu (a tiny round firefly with big shy eyes and a soft yellow glowing tail)",
+    "Jugnu": "Jugnu (a small round green firefly with big brown eyes, striped antennae and a glowing yellow tail)",
     "Daadi Kachhua": "Daadi Kachhua (an old grandmother tortoise with a brown patterned shell and round gold glasses)",
     "the pond": "the village pond with lotus leaves beside a giant banyan tree",
 }
@@ -355,6 +356,14 @@ def cast_portraits():
     return out
 
 
+def cast_refs(channel, prompt):
+    """Official portraits of the characters named in a kids prompt, so every scene stays on-model."""
+    if channel not in thumbs.BRAND:
+        return []
+    cast = cast_portraits()
+    return [cast[slug] for slug, name, _ in thumbs.CAST_ORDER if name in prompt and slug in cast]
+
+
 THUMB_DESIGN_VERSION = "3"  # bump to redraw every thumbnail with a new design
 
 
@@ -373,7 +382,7 @@ def make_thumbnail(row, safe, style, work):
         return thumb
     if channel in thumbs.BRAND:
         cast = cast_portraits()
-        refs = [cast[slug] for slug, name, _ in thumbs.CAST_ORDER if name in prompt and slug in cast]
+        refs = cast_refs(channel, prompt)
         art = work / f"thumb-art-{key}.png"
         if not art.exists():
             gemini_image(f"{thumbs.KIDS_THUMB_STYLE}. {expand_cast(prompt)}", "16:9", art, THUMB_MODEL, refs)
@@ -416,7 +425,8 @@ def produce(row, skip_ai=False):
         else:
             img = work / f"scene_{i:03}.png"
             if not img.exists():
-                gemini_image(f"{style}. {expand_cast(sc['prompt'])}", aspect, img)
+                gemini_image(f"{style}. {expand_cast(sc['prompt'])}", aspect, img,
+                             refs=cast_refs(row.get("channel", ""), sc["prompt"]))
             animated = False
             if sc.get("motion") and motion_used < MAX_MOTION_SHOTS and not skip_ai and motion_provider():
                 raw = work / f"motion_{i:03}.mp4"
