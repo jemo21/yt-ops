@@ -228,7 +228,7 @@ w.chain("Daily 6 am IST", "Read past videos", "List gameplay clips", "Build chan
         "Add rows to board", "Count", "Tell me")
 w.dump(KIT / "n8n/01_research_and_script.json")
 
-def build02(label, fname, chans):
+def build02(label, fname, chans, playlists=None):
     # ======================= 02 Produce, approve, publish =======================
     w = WF(f"02 Produce, approve, publish ({label})")
     w.add("Every 2 hours", "n8n-nodes-base.scheduleTrigger", 1.2,
@@ -328,6 +328,13 @@ def build02(label, fname, chans):
          "https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
          query=[("videoId", "={{ $('YouTube: upload').item.json.uploadId }}")],
          cred="youTubeOAuth2Api", binary_body="data", onError="continueRegularOutput")
+    if playlists:  # add each upload to the channel's playlist for its format
+        http(w, "YouTube: add to playlist", [1650, 680], "POST",
+             "https://www.googleapis.com/youtube/v3/playlistItems",
+             query=[("part", "snippet")], cred="youTubeOAuth2Api", onError="continueRegularOutput",
+             json_body="={{ JSON.stringify({ snippet: { playlistId: (" + json.dumps(playlists) +
+                       ")[$('Pick approved rows').item.json.format] || '" + playlists.get("long", "") +
+                       "', resourceId: { kind: 'youtube#video', videoId: $('YouTube: upload').item.json.uploadId } } }) }}")
     if_node(w, "Short and Instagram set up?", "={{ $('Pick approved rows').item.json.format === 'short' && !!$env.IG_USER_ID && $env.IG_USER_ID !== '0' }}", "true", None, [1760, 560], typ="boolean")
     code(w, "Instagram caption", r"""
     const r = $('Pick approved rows').item.json;
@@ -358,7 +365,8 @@ def build02(label, fname, chans):
 
     w.link("Read board", "Pick approved rows")
     w.chain("Pick approved rows", "Download video", "YouTube: upload", "YouTube: set kids + AI flags",
-            "Download thumbnail", "YouTube: set thumbnail", "Short and Instagram set up?")
+            "Download thumbnail", "YouTube: set thumbnail",
+            *(["YouTube: add to playlist"] if playlists else []), "Short and Instagram set up?")
     w.link("Short and Instagram set up?", "Instagram caption", 0)
     w.link("Short and Instagram set up?", "Mark published", 1)
     w.chain("Instagram caption", "Instagram: create Reel", "Wait 90 sec", "Instagram: publish Reel",
@@ -368,7 +376,8 @@ def build02(label, fname, chans):
 
 build02("GTA channel", "02a_produce_publish_gta.json", ["gta"])
 SKIP_YOUTUBE = True
-build02("kids channel", "02b_produce_publish_kids.json", ["kids_en"])
+build02("kids channel", "02b_produce_publish_kids.json", ["kids_en"],
+        playlists={"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"})  # Bedtime Stories / Story Shorts
 SKIP_YOUTUBE = False
 print("ok")
 
