@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "118cf88e-c677-414e-b66b-4a3971257de4",
+      "id": "bb4abf2e-8996-4def-9f54-bcd17950368e",
       "name": "Daily 6 am IST",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -37,7 +37,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "4f31e93e-9efe-4c3e-9594-b3d08810f827",
+      "id": "a9742478-ca80-44f2-9643-3a6b71335434",
       "name": "Read past videos",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -68,7 +68,7 @@
           ]
         }
       },
-      "id": "71140c87-cf86-45ed-a484-b362a3bd8872",
+      "id": "fe5e259e-2626-4472-8043-34e53f67dbdd",
       "name": "List gameplay clips",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -85,7 +85,7 @@
       "parameters": {
         "jsCode": "\n// Decide what to write today (for tomorrow's posts) and collect past titles.\nconst past = $('Read past videos').all().map(i => i.json).filter(r => r.title);\nconst clips = ($('List gameplay clips').first().json.clips || []);\nconst clipText = clips.map(c => `- ${c.file}${c.note ? ': ' + c.note : ''}`).join('\\n');\nconst recent = (ch) => past.filter(r => r.channel === ch).slice(-30).map(r => r.title);\nconst tomorrow = new Date(Date.now() + 864e5).getDay(); // 0 Sun ... 6 Sat\nconst weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();\n\n// Edit this table to change channels and frequency.\nconst channels = [\n  { channel: 'gta', language: 'en', query: 'GTA 6', enabled: true,\n    formats: ['short', ...([3, 6].includes(tomorrow) ? ['long'] : [])] },\n  { channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,\n    formats: [...([2, 5].includes(tomorrow) ? ['long'] : []), ...([1, 3, 5].includes(tomorrow) ? ['short'] : [])] },\n  { channel: 'kids_hi', language: 'hi', query: 'hindi moral story for kids', enabled: false, // switch on in month 2\n    formats: [...([0, 3].includes(tomorrow) ? ['long'] : []), ...([2, 4, 6].includes(tomorrow) ? ['short'] : [])] },\n];\nreturn channels.filter(c => c.enabled && c.formats.length)\n  .filter(c => c.channel !== 'gta' || clips.length > 0)  // no footage, no GTA scripts\n  .map(c => ({ json: { ...c, publishedAfter: weekAgo, past_titles: recent(c.channel),\n                       clips: c.channel === 'gta' ? clipText : '' } }));\n"
       },
-      "id": "5276f89a-3c65-4bba-8039-28ba256005e9",
+      "id": "d450f930-8d2b-414e-9e75-8905a7a50b04",
       "name": "Build channel jobs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -135,7 +135,7 @@
           ]
         }
       },
-      "id": "5b833931-7654-4ac8-8e8d-7b786f66005b",
+      "id": "8aa3b700-16c8-4f37-a957-10d1e40085f8",
       "name": "YouTube: what is trending",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -158,7 +158,7 @@
         "jsCode": "\nconst job = $('Build channel jobs').item.json;\nconst trending = ($json.items || []).map(v => `- ${v.snippet.title} (${v.snippet.channelTitle})`).join('\\n');\nconst user = `Channel: ${job.channel}\\nLanguage: ${job.language}\\nWrite these videos for tomorrow: ${job.formats.join(', ')}\\n\\n` +\n  `Top videos on this subject in the last 7 days (learn what topics and hooks work; never copy):\\n${trending}\\n\\n` +\n  `Our last 30 titles on this channel (do not repeat):\\n${job.past_titles.map(t => '- ' + t).join('\\n') || '- none yet'}` +\n  (job.clips ? `\\n\\nOur recorded gameplay clips (write only about these):\\n${job.clips}` : '');\nreturn { json: { ...job, user_prompt: user } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "f2c63a45-3d86-4a43-81da-fba3a2cbfda0",
+      "id": "0e710479-e38b-4622-9775-439cba5a3ca3",
       "name": "Pack trend context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -189,7 +189,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: \"You are the head writer for two YouTube channels. Write original, high-quality videos that a human editor would be proud of. Never write generic, repetitive or template-feeling content.\\n\\n## Channels\\n\\n### gta: \\\"Things I Noticed\\\" (English)\\n- Brand promise: small details, hidden features, comparisons (GTA 5 vs GTA 6), physics experiments, Easter eggs and surprising numbers from GTA 6.\\n- Voice: curious friend pointing things out. Short sentences. No hype words like \\\"INSANE\\\" more than once per video.\\n- Shorts: 22\\u201335 seconds, about 70\\u201390 words. Hook in the first sentence, no greeting. End with a question to drive comments.\\n- Long videos: 12\\u201320 minutes, about 1,800\\u20132,800 words, structured as a numbered list of 25\\u201340 details. Open with the 3 best details teased in the first 20 seconds.\\n- Footage: our own gameplay only. You receive the list of our recorded clips (file names + notes). Write ONLY about what those clips show. Never invent game facts, numbers, locations or features you cannot see in the clip notes; if the clips do not support a video, write fewer videos. Every scene is {\\\"clip\\\": \\\"auto\\\", \\\"keywords\\\": [words taken from the clip file name it needs]}.\\n- Hard rules: no story spoilers, no endings, no plot reveals, no cutscene-only scenes. Never open on violence; the first 10 seconds must show no graphic violence. No leaked or pre-release material. Commentary about real people (streamers, Rockstar staff) is allowed; never imitate their voices or invent quotes.\\n\\n### kids_en and kids_hi: original story channel\\n- Cast (keep looks and personalities identical every time):\\n  - Gullu: a curious little grey elephant with a red scarf\\n  - Jugnu: a shy little green firefly whose light glows brighter when he is brave\\n  - Daadi Kachhua: a wise grandmother tortoise with round glasses\\n  - Setting: a village pond with a banyan tree, soft dawn and dusk colours\\n- Art style: added automatically to every image prompt (bright, warm 2D picture-book art matching the official cast portraits). Do not write a style line; describe only who is in the scene, what they do, where, and the mood. Always name cast members exactly (Gullu, Jugnu, Daadi Kachhua) so their official designs are used.\\n- Episodes: 5\\u20138 minutes, about 700\\u20131,000 words. One clear value per episode (sharing, honesty, patience, courage, kindness, gratitude). Calm pacing, gentle humour, no scary scenes, no violence, no meanness without consequence and repair, no products, no brands.\\n- Kids Shorts: a 30\\u201345 second teaser of an episode for parents, ending \\\"Full story on the channel.\\\"\\n- kids_hi language: simple Hindustani that both Hindi and Urdu speakers understand. Avoid heavy Sanskrit or heavy Persian words. Script in Devanagari. Title as \\\"Devanagari | Urdu script | English\\\".\\n- Public-domain retellings are welcome with our cast: Panchatantra, Jataka, Aesop, Akbar-Birbal, Tenali Raman, folk tales. Never retell modern copyrighted books or shows.\\n- Never name or describe existing characters (Disney, Pixar, anime, Peppa, Bluey, Doraemon and so on).\\n- Scenes: one scene every 8\\u201315 seconds of narration. Mark at most 3 scenes per video with \\\"motion\\\": true (opening shot and key emotional moments).\\n- Thumbnails (kids): the picture and the words are made separately; the channel badge and a \\\"BEDTIME STORY\\\" tag are added automatically.\\n  - thumbnail_prompt: ONE cast member, big and close, with one clear warm emotion (curious, surprised, proud, giggling) and at most one story object (the mango, a lantern, a star). Describe the character, the emotion and the object only; the style, lighting and layout are added for you. Never sad, scared or crying faces.\\n  - thumbnail_text: 2\\u20133 short words that promise the story honestly, in Title Case, for example \\\"The Last Mango\\\", \\\"Too Dark?\\\", \\\"Gullu Says Sorry\\\". No ALL CAPS, no \\\"!!!\\\", no \\\"you won't believe\\\". Parents should read it as a gentle, safe story.\\n\\n## Originality check\\nYou receive the titles of past videos. Do not repeat a topic, angle or title pattern used in the last 30 videos. Vary hooks: question, surprising number, contrast, mini-story, challenge.\\n\\n## Output\\nReturn ONLY a JSON array, no prose. Each element:\\n{\\n  \\\"channel\\\": \\\"gta\\\" | \\\"kids_en\\\" | \\\"kids_hi\\\",\\n  \\\"language\\\": \\\"en\\\" | \\\"hi\\\",\\n  \\\"format\\\": \\\"short\\\" | \\\"long\\\",\\n  \\\"topic\\\": \\\"one line\\\",\\n  \\\"title\\\": \\\"under 70 characters, no clickbait lies\\\",\\n  \\\"description\\\": \\\"2\\u20134 sentences + 3 hashtags\\\",\\n  \\\"tags\\\": \\\"comma,separated,10 tags\\\",\\n  \\\"script\\\": \\\"the full narration exactly as it will be spoken\\\",\\n  \\\"scene_prompts\\\": [ ... scene objects as described above ... ],\\n  \\\"thumbnail_prompt\\\": \\\"one vivid image prompt, bold simple composition (kids: follow the thumbnail rules above)\\\",\\n  \\\"thumbnail_text\\\": \\\"2\\u20133 words, max 18 characters\\\",\\n  \\\"made_for_kids\\\": true | false,\\n  \\\"synthetic\\\": false\\n}\\nSet made_for_kids true for every kids_en and kids_hi item, false for gta. Set synthetic true only if a scene is meant to look photorealistic.\\n\", messages: [{ role: 'user', content: $json.user_prompt }] }) }}"
       },
-      "id": "90f8e713-dead-4ec5-b0a9-9e0f527adc37",
+      "id": "93a86c26-3e6b-46fe-a39f-186fee284d63",
       "name": "Claude: write scripts",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -205,7 +205,7 @@
       "parameters": {
         "jsCode": "\n// Turn Claude's JSON answer into one Sheet row per video.\nconst out = [];\nfor (const item of $input.all()) {\n  const text = (item.json.content || []).map(c => c.text || '').join('');\n  const start = text.indexOf('['), end = text.lastIndexOf(']');\n  let videos = [];\n  try { videos = JSON.parse(text.slice(start, end + 1)); } catch (e) { continue; }\n  for (const v of videos) {\n    out.push({ json: {\n      id: `${v.channel}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,\n      status: 'Scripted', created: new Date().toISOString().slice(0, 10),\n      channel: v.channel, language: v.language, format: v.format, topic: v.topic,\n      title: v.title, description: v.description, tags: v.tags, script: v.script,\n      scene_prompts: JSON.stringify(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,\n      thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,\n      synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',\n      youtube_id: '', instagram_id: '', notes: 'written by n8n'\n    }});\n  }\n}\nreturn out;\n"
       },
-      "id": "0cd41783-58ec-413f-9cd9-6f7672c7776a",
+      "id": "4802bc20-4e29-44f3-a3f0-fb6e74059aae",
       "name": "Parse scripts into rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -234,7 +234,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "a49c5797-abad-4326-b5df-59fc36260216",
+      "id": "ca5ccb39-1871-4f17-a4bd-711f59750a3c",
       "name": "Add rows to board",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -253,7 +253,7 @@
       "parameters": {
         "jsCode": "return [{ json: { n: $input.all().length } }];"
       },
-      "id": "fbea5564-4135-49cc-aee7-d5656b8f8f2b",
+      "id": "c0535109-201a-4449-9c18-9ed927532fc8",
       "name": "Count",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -267,10 +267,11 @@
         "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
         "text": "={{ '📝 ' + $json.n + ' new scripts are on the board.' }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
-      "id": "75bf76c2-e694-4dcb-b204-4064d051c925",
+      "id": "9dd160f5-d5b3-4415-868f-1770db7a75f0",
       "name": "Tell me",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,

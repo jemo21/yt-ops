@@ -132,7 +132,8 @@ def if_node(wf, name, left, op, right, pos, typ="string"):
 def telegram(wf, name, text, pos):
     return wf.add(name, "n8n-nodes-base.telegram", 1.2,
                   {"chatId": "={{ $env.TELEGRAM_CHAT_ID }}", "text": text,
-                   "additionalFields": {"appendAttribution": False}}, pos)
+                   # HTML mode: underscores in ids like kids_en-ep02 stay plain text
+                   "additionalFields": {"appendAttribution": False, "parse_mode": "HTML"}}, pos)
 
 
 # ======================= 01 Research and script =======================
@@ -272,9 +273,10 @@ def build02(label, fname, chans, playlists=None):
     sheets_update(w, "Board: review", [2420, 0])
     w.add("Telegram: approve?", "n8n-nodes-base.telegram", 1.2,
           {"operation": "sendAndWait", "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
-           "message": "={{ '🎬 Ready to review: ' + $json.id + '\\n' + $('Mark review').item.json.video_url + '\\nThumbnail: ' + $('Mark review').item.json.thumbnail_url + '\\n\\nWatch it fully. Approve to publish, Decline to redo.' }}",
+           "message": "={{ '🎬 Ready to review: ' + $json.id.replace(/_/g, '\\\\_') + '\\n' + $('Mark review').item.json.video_url + '\\nThumbnail: ' + $('Mark review').item.json.thumbnail_url + '\\n\\nWatch it fully. Approve to publish, Decline to redo.' }}",
            "approvalOptions": {"values": {"approvalType": "double"}},
-           "options": {"limitWaitTime": {"values": {"limitType": "afterTimeInterval",
+           "options": {"appendAttribution": False,
+                       "limitWaitTime": {"values": {"limitType": "afterTimeInterval",
                                                      "resumeAmount": 24, "resumeUnit": "hours"}}}},
           [2640, 0], webhookId=str(uuid.uuid4()))
     code(w, "Approved or redo", r"""
