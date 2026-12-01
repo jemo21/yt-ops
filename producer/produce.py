@@ -34,8 +34,26 @@ PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "http://localhost:8000").rst
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
 IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-3.1-flash-image-preview")
 THUMB_MODEL = os.environ.get("THUMB_MODEL", "gemini-3-pro-image-preview")
+# Seedance motion shots: three interchangeable providers. The first one with a key is used,
+# unless MOTION_PROVIDER names one (openrouter | byteplus | fal | off).
+OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+OPENROUTER_VIDEO_MODEL = os.environ.get("OPENROUTER_VIDEO_MODEL", "bytedance/seedance-2.0-fast")
+ARK_KEY = os.environ.get("ARK_API_KEY", "")
+ARK_BASE_URL = os.environ.get("ARK_BASE_URL", "https://ark.ap-southeast.bytepluses.com/api/v3").rstrip("/")
+ARK_VIDEO_MODEL = os.environ.get("ARK_VIDEO_MODEL", "dreamina-seedance-2-0-fast-260128")
 FAL_KEY = os.environ.get("FAL_KEY", "")
 SEEDANCE_MODEL = os.environ.get("SEEDANCE_MODEL", "bytedance/seedance-2.0/fast/image-to-video")
+MOTION_RESOLUTION = os.environ.get("MOTION_RESOLUTION", "480p")
+
+
+def motion_provider():
+    choice = os.environ.get("MOTION_PROVIDER", "").strip().lower()
+    keys = {"openrouter": OPENROUTER_KEY, "byteplus": ARK_KEY, "fal": FAL_KEY}
+    if choice == "off":
+        return None
+    if choice in keys:
+        return choice if keys[choice] else None
+    return next((name for name, key in keys.items() if key), None)
 ELEVEN_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
 ELEVEN_VOICE = os.environ.get("ELEVENLABS_VOICE_ID", "")
 AZURE_KEY = os.environ.get("AZURE_SPEECH_KEY", "")
@@ -108,31 +126,95 @@ def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL):
     raise RuntimeError("Gemini returned no image")
 
 
-def seedance_clip(image_path, prompt, seconds, aspect, dest):
-    """Animate one image with Seedance through fal's queue API."""
-    check_prompt(prompt)
+def public_copy(image_path):
+    """Copy an image under /files so a video provider can download it."""
     public = OUT_DIR / "tmp_public" / image_path.name
     public.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(image_path, public)
-    image_url = f"{PUBLIC_BASE_URL}/files/tmp_public/{public.name}"
+    return f"{PUBLIC_BASE_URL}/files/tmp_public/{public.name}"
+
+
+def poll(fetch, done, failed, what, tries=90, every=10):
+    """Call fetch() every few seconds until done(status) or failed(status)."""
+    for _ in range(tries):  # up to ~15 minutes
+        time.sleep(every)
+        s = fetch()
+        if done(s):
+            return s
+        if failed(s):
+            raise RuntimeError(f"{what} failed: {str(s)[:300]}")
+    raise TimeoutError(f"{what} took too long")
+
+
+def seedance_openrouter(image_path, prompt, seconds, aspect, dest):
+    headers = {"Authorization": f"Bearer {OPENROUTER_KEY}"}
+    data_url = "data:image/png;base64," + base64.b64encode(image_path.read_bytes()).decode()
+    body = {"model": OPENROUTER_VIDEO_MODEL, "prompt": prompt, "duration": int(seconds),
+            "resolution": MOTION_RESOLUTION, "aspect_ratio": aspect, "generate_audio": False,
+            "frame_images": [{"type": "image_url", "image_url": {"url": data_url},
+                              "frame_type": "first_frame"}]}
+    r = requests.post("https://openrouter.ai/api/v1/videos", json=body, headers=headers, timeout=120)
+    r.raise_for_status()
+    job_id = r.json()["id"]
+    poll(lambda: requests.get(f"https://openrouter.ai/api/v1/videos/{job_id}",
+                              headers=headers, timeout=30).json(),
+         lambda s: s.get("status") == "completed",
+         lambda s: s.get("status") in ("failed", "cancelled", "expired"), "Seedance (OpenRouter)")
+    video = requests.get(f"https://openrouter.ai/api/v1/videos/{job_id}/content",
+                         headers=headers, timeout=300)
+    video.raise_for_status()
+    dest.write_bytes(video.content)
+
+
+def seedance_byteplus(image_path, prompt, seconds, aspect, dest):
+    headers = {"Authorization": f"Bearer {ARK_KEY}"}
+    body = {"model": ARK_VIDEO_MODEL,
+            "content": [{"type": "text", "text": prompt},
+                        {"type": "image_url", "role": "first_frame",
+                         "image_url": {"url": public_copy(image_path)}}],
+            "ratio": aspect, "duration": int(seconds), "resolution": MOTION_RESOLUTION,
+            "generate_audio": False, "watermark": False}
+    r = requests.post(f"{ARK_BASE_URL}/contents/generations/tasks", json=body,
+                      headers=headers, timeout=120)
+    r.raise_for_status()
+    task_id = r.json()["id"]
+    s = poll(lambda: requests.get(f"{ARK_BASE_URL}/contents/generations/tasks/{task_id}",
+                                  headers=headers, timeout=30).json(),
+             lambda s: s.get("status") == "succeeded",
+             lambda s: s.get("status") in ("failed", "cancelled", "expired"), "Seedance (BytePlus)")
+    video = requests.get(s["content"]["video_url"], timeout=300)
+    video.raise_for_status()
+    dest.write_bytes(video.content)
+
+
+def seedance_fal(image_path, prompt, seconds, aspect, dest):
     headers = {"Authorization": f"Key {FAL_KEY}"}
-    body = {"prompt": prompt, "image_url": image_url, "duration": str(int(seconds)),
-            "resolution": "480p", "aspect_ratio": aspect}
+    body = {"prompt": prompt, "image_url": public_copy(image_path), "duration": str(int(seconds)),
+            "resolution": MOTION_RESOLUTION, "aspect_ratio": aspect}
     r = requests.post(f"https://queue.fal.run/{SEEDANCE_MODEL}", json=body,
                       headers=headers, timeout=60)
     r.raise_for_status()
     job = r.json()
-    for _ in range(90):  # up to ~15 minutes
-        time.sleep(10)
-        s = requests.get(job["status_url"], headers=headers, timeout=30).json()
-        if s.get("status") == "COMPLETED":
-            res = requests.get(job["response_url"], headers=headers, timeout=30).json()
-            video = requests.get(res["video"]["url"], timeout=300)
-            dest.write_bytes(video.content)
-            return dest
-        if s.get("status") in ("FAILED", "ERROR"):
-            raise RuntimeError(f"Seedance failed: {s}")
-    raise TimeoutError("Seedance took too long")
+    poll(lambda: requests.get(job["status_url"], headers=headers, timeout=30).json(),
+         lambda s: s.get("status") == "COMPLETED",
+         lambda s: s.get("status") in ("FAILED", "ERROR"), "Seedance (fal)")
+    res = requests.get(job["response_url"], headers=headers, timeout=30).json()
+    dest.write_bytes(requests.get(res["video"]["url"], timeout=300).content)
+
+
+SEEDANCE = {"openrouter": seedance_openrouter, "byteplus": seedance_byteplus, "fal": seedance_fal}
+
+
+def seedance_clip(image_path, prompt, seconds, aspect, dest):
+    """Animate one image with Seedance through whichever provider has a key."""
+    check_prompt(prompt)
+    provider = motion_provider()
+    if not provider:
+        raise RuntimeError("no motion provider key set")
+    seconds = min(max(round(seconds), 4), 10)
+    log(f"motion shot via {provider}: {seconds}s {aspect}")
+    SEEDANCE[provider](image_path, prompt, seconds, aspect, dest)
+    return dest
 
 
 def tts(text, language, dest):
@@ -275,12 +357,19 @@ def produce(row, skip_ai=False):
             img = work / f"scene_{i:03}.png"
             if not img.exists():
                 gemini_image(f"{style}. {expand_cast(sc['prompt'])}", aspect, img)
-            if sc.get("motion") and motion_used < MAX_MOTION_SHOTS and not skip_ai and FAL_KEY:
+            animated = False
+            if sc.get("motion") and motion_used < MAX_MOTION_SHOTS and not skip_ai and motion_provider():
                 raw = work / f"motion_{i:03}.mp4"
-                seedance_clip(img, sc["prompt"], min(max(per_scene, 4), 10), aspect, raw)
-                video_to_clip(raw, per_scene, w, h, part)
-                motion_used += 1
-            else:
+                try:
+                    if not raw.exists():
+                        seedance_clip(img, sc["prompt"], per_scene, aspect, raw)
+                    video_to_clip(raw, per_scene, w, h, part)
+                    motion_used += 1
+                    animated = True
+                except Exception as e:  # a failed motion shot falls back to a still, never fails the video
+                    log(f"motion shot {i} fell back to still: {e}")
+                    raw.unlink(missing_ok=True)
+            if not animated:
                 still_to_clip(img, per_scene, w, h, part)
         parts.append(part)
 

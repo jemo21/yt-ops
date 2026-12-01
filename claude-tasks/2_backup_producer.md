@@ -1,6 +1,6 @@
 Name: YT Backup Producer
 Schedule: every 3 hours. Keep it PAUSED while n8n is healthy; resume only if the n8n server is down.
-Repo: yt-ops   Network: googleapis.com, generativelanguage.googleapis.com, queue.fal.run, fal.media, api.elevenlabs.io, *.tts.speech.microsoft.com, api.telegram.org
+Repo: yt-ops   Network: googleapis.com, generativelanguage.googleapis.com, openrouter.ai, ark.ap-southeast.bytepluses.com, queue.fal.run, fal.media, api.elevenlabs.io, *.tts.speech.microsoft.com, api.telegram.org
 
 1. Install once per run: `pip install -r producer/requirements.txt google-auth --break-system-packages` and make sure `ffmpeg` exists (`apt-get install -y ffmpeg` if missing).
 2. Run `python tools/board.py list --status Scripted` and take at most 2 rows.

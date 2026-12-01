@@ -43,7 +43,7 @@ Open `https://<your-domain>`, create the n8n owner account, add credentials, the
 - **Gameplay clips:** put your own GTA 6 recordings in `data/clips/` with descriptive names, e.g. `lucia_beach_01.mp4` or `police_chase_night_02.mp4`. The script picks clips by these words. To sync from Google Drive automatically, install `rclone` and add a cron job: `rclone sync gdrive:GTA-clips ./data/clips`.
 - **Music:** drop YouTube Audio Library mp3 files into `data/music/<channel>/`.
 - **Facebook Reels:** in Instagram, open Accounts Center and turn on automatic sharing of Reels to your Facebook Page. Every Reel the workflow posts then appears on Facebook too.
-- **Check model names once.** Google and fal rename models often. Confirm `IMAGE_MODEL`, `THUMB_MODEL` and `SEEDANCE_MODEL` in AI Studio and on fal's Seedance page before the first run.
+- **Check model names once.** Google and fal rename models often. Confirm `IMAGE_MODEL` and `THUMB_MODEL` in AI Studio, and the Seedance model ID for your motion provider (`OPENROUTER_VIDEO_MODEL`, `ARK_VIDEO_MODEL` or `SEEDANCE_MODEL`), before the first run.
 - **Stuck row?** If a row stays in `Rendering` for more than an hour, set it back to `Scripted`.
 - **Test mode:** with `PUBLISH_MODE=private` everything uploads as private. Switch to `public` after 5 good test videos.
 - **Errors:** in n8n Settings, set an Error Workflow that sends a Telegram message, so failures reach your phone.
