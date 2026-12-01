@@ -317,7 +317,7 @@ def build02(label, fname, chans, playlists=None):
                "selfDeclaredMadeForKids": "={{ String($('Pick approved rows').item.json.made_for_kids).toLowerCase() === 'true' }}",
                "defaultLanguage": "={{ $('Pick approved rows').item.json.language }}",
                "notifySubscribers": True}},
-          [880, 560], retryOnFail=True, maxTries=2)
+          [880, 560])  # no retry: a failed-looking upload can still land, and a retry would duplicate it
     http(w, "YouTube: set kids + AI flags", [1100, 560], "PUT",
          "https://www.googleapis.com/youtube/v3/videos",
          query=[("part", "status")], cred="youTubeOAuth2Api",

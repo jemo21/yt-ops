@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "58d336ed-6687-4f7d-ada1-eefb8b1555c5",
+      "id": "43960754-098c-481d-8ec3-0a74fc65c8ec",
       "name": "Every 2 hours",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -37,7 +37,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "6df60fad-0945-47d7-a733-bb909d3c32b8",
+      "id": "75953287-6fac-468c-8e5b-a3fb8254fd36",
       "name": "Read board",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -57,7 +57,7 @@
       "parameters": {
         "jsCode": "\n    const MY_CHANNELS = [\"kids_en\"]; // one copy of this workflow per YouTube channel\n    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Scripted' && MY_CHANNELS.includes(r.channel));\n    return rows.slice(0, 2).map(r => ({ json: r }));\n    "
       },
-      "id": "fe95c43d-430c-4586-a8a9-98bdf434a0c6",
+      "id": "6b760d44-74fd-497b-849a-4847ac6db7f5",
       "name": "Pick 2 scripted rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -84,7 +84,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ ...$json, scene_prompts: JSON.parse($json.scene_prompts) }) }}"
       },
-      "id": "d9d0832b-50ef-416f-8cec-e243dfa6aa4c",
+      "id": "f28cbe92-acf3-4552-9855-1ffa9eadd941",
       "name": "Producer: start render",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -101,7 +101,7 @@
         "jsCode": "\n    const row = $('Pick 2 scripted rows').item.json;\n    return { json: { id: row.id, status: 'Rendering', job_id: $json.job_id } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "de93790a-2212-42e3-be05-5ab73020dd8b",
+      "id": "7a997aec-7f55-48fe-a815-9e5c919440a3",
       "name": "Mark rendering",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -133,7 +133,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "d18fb770-c997-4225-870e-2c19b232e2fb",
+      "id": "a0f3908b-e5c7-46f8-bc37-c008e435285a",
       "name": "Board: rendering",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -153,7 +153,7 @@
         "amount": 4,
         "unit": "minutes"
       },
-      "id": "6106ed1c-a2ea-49bc-b398-4d63eeeedde0",
+      "id": "535ff4ed-0766-470e-8d75-794b2ce7e2b9",
       "name": "Wait 4 min",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -161,7 +161,7 @@
         1320,
         120
       ],
-      "webhookId": "607e9ae4-0033-46fa-9e03-2aab5892a9e2"
+      "webhookId": "c3bf1a71-11d9-42bf-a281-59fb0377834c"
     },
     {
       "parameters": {
@@ -178,7 +178,7 @@
           ]
         }
       },
-      "id": "4ad5a78c-b4a9-4b8e-b4f8-fff1ba8477d3",
+      "id": "3e7c1dd1-5d48-4517-9aaa-804a1e6f44ac",
       "name": "Producer: check job",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -195,7 +195,7 @@
         "jsCode": "\n    const prev = $('Wait 4 min').item.json;\n    return { json: { ...$json, id: prev.id, job_id: prev.job_id } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "ac89318a-ad58-4ef9-a5cd-970021d72e03",
+      "id": "89dc2007-7167-44ec-8e58-d5b737b1c7d4",
       "name": "Keep job id",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -214,7 +214,7 @@
           },
           "conditions": [
             {
-              "id": "38b0dc5c-ba15-494b-8021-b5e56026dc26",
+              "id": "d3bc2685-cd75-4a9c-af24-2cca9c1bb1fe",
               "leftValue": "={{ $json.status }}",
               "rightValue": "done",
               "operator": {
@@ -227,7 +227,7 @@
         },
         "options": {}
       },
-      "id": "3fcccfc4-9f87-47c0-b794-fe8071fa0b3a",
+      "id": "4a737b79-84f9-47ae-ac63-a7bb26bd954a",
       "name": "Done?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -246,7 +246,7 @@
           },
           "conditions": [
             {
-              "id": "1e980076-555a-4a03-98d1-18882451f48c",
+              "id": "60e31827-4441-4c88-a6fc-4de372caf3de",
               "leftValue": "={{ $json.status }}",
               "rightValue": "error",
               "operator": {
@@ -259,7 +259,7 @@
         },
         "options": {}
       },
-      "id": "6a46e286-e6ab-4fa1-8480-37a07e8d7842",
+      "id": "e9eb57b3-ee76-4eae-888b-6466e9f2e24e",
       "name": "Error?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -273,7 +273,7 @@
         "jsCode": "\n    return { json: { id: $json.id, status: 'Error', notes: $json.error } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "cd8172c8-c461-4873-9ceb-4f5aebbb550a",
+      "id": "2590415f-a046-4775-a352-1659be3b5d06",
       "name": "Mark error",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -305,7 +305,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "0a078775-b6c1-483a-b13a-a96ec9149371",
+      "id": "b2e12d56-d243-4f4e-bd0f-f82409bd4895",
       "name": "Board: error",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -329,7 +329,7 @@
           "parse_mode": "HTML"
         }
       },
-      "id": "a2405ede-3a21-43f6-8cdc-39ff58e00167",
+      "id": "ad148028-db0a-441b-935f-bfc8c842ffe9",
       "name": "Error alert",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -349,7 +349,7 @@
         "jsCode": "\n    return { json: { id: $json.id, status: 'Review', video_url: $json.result.video_url,\n      thumbnail_url: $json.result.thumbnail_url } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "ec8d5123-9721-4085-a4cd-5b63bc3a00a9",
+      "id": "ffa93141-0e5e-40df-b539-829b82f30b2d",
       "name": "Mark review",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -381,7 +381,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "f3705021-9e35-42c5-bab9-27224e36983b",
+      "id": "a1d57b54-45cd-4154-a009-c38bcc1b62b8",
       "name": "Board: review",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -417,7 +417,7 @@
           }
         }
       },
-      "id": "f98fb45b-d86e-4866-a38f-eedee2d6b2bc",
+      "id": "c1e73c4a-58d2-4428-8fd8-8957488f80a6",
       "name": "Telegram: approve?",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -425,7 +425,7 @@
         2640,
         0
       ],
-      "webhookId": "42137054-8484-4c7c-a821-df1b5f8c0b2b",
+      "webhookId": "24d12b3d-0a1c-4c34-87c3-90b97d468d9f",
       "credentials": {
         "telegramApi": {
           "id": "riCGUYsdP7ASsKu7",
@@ -438,7 +438,7 @@
         "jsCode": "\n    const id = $('Mark review').item.json.id;\n    const ok = $json.data && $json.data.approved === true;\n    return { json: { id, status: ok ? 'Approved' : 'Redo', notes: ok ? 'approved on Telegram' : 'declined on Telegram' } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "4e96ab6a-66ee-43fe-b4ee-89c70a278374",
+      "id": "7d93a8ed-2c28-4326-aecf-d1483ac475fb",
       "name": "Approved or redo",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -470,7 +470,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "0f6683a8-9774-4c88-b638-941ae6e0b6ee",
+      "id": "029edbe1-9197-4ab1-9a81-2a9f47324b25",
       "name": "Board: decision",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -489,7 +489,7 @@
       "parameters": {
         "jsCode": "\n    const MY_CHANNELS = [\"kids_en\"]; // one copy of this workflow per YouTube channel\n    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Approved' && !r.youtube_id && MY_CHANNELS.includes(r.channel)); // never upload twice\n    return rows.slice(0, 4).map(r => ({ json: r }));\n    "
       },
-      "id": "1d55e889-3770-4ead-9cc4-10198c042c21",
+      "id": "07c00bcf-bc23-47d9-9a10-7e5065380de7",
       "name": "Pick approved rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -510,7 +510,7 @@
           }
         }
       },
-      "id": "ae72e362-52f7-4259-b03c-e5360ce02206",
+      "id": "aed9bc02-3f2b-4444-91bd-7f49225cd221",
       "name": "Download video",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -539,7 +539,7 @@
           "notifySubscribers": true
         }
       },
-      "id": "45a000f3-6226-40c4-a166-8268e41e25b5",
+      "id": "dd262a86-a9ee-42dd-a738-5d70dc44e647",
       "name": "YouTube: upload",
       "type": "n8n-nodes-base.youTube",
       "typeVersion": 1,
@@ -547,8 +547,6 @@
         880,
         560
       ],
-      "retryOnFail": true,
-      "maxTries": 2,
       "credentials": {
         "youTubeOAuth2Api": {
           "id": "2rQElvF91W9BSlk9",
@@ -576,7 +574,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ id: $('YouTube: upload').item.json.uploadId, status: { privacyStatus: $env.PUBLISH_MODE === 'public' ? 'public' : 'private', selfDeclaredMadeForKids: String($('Pick approved rows').item.json.made_for_kids).toLowerCase() === 'true', containsSyntheticMedia: String($('Pick approved rows').item.json.synthetic).toLowerCase() === 'true' } }) }}"
       },
-      "id": "b5b80ed1-794a-4d78-aad1-10e266fd28e3",
+      "id": "e02adfa3-12b1-468b-b2c1-63b7736c163f",
       "name": "YouTube: set kids + AI flags",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -607,7 +605,7 @@
           }
         }
       },
-      "id": "9cd784be-2114-4602-876e-4cdd6d6ee45b",
+      "id": "cf1b05e7-1072-4cc8-b125-46c40daaacbe",
       "name": "Download thumbnail",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -640,7 +638,7 @@
         "contentType": "binaryData",
         "inputDataFieldName": "data"
       },
-      "id": "6cb786c6-d669-40ad-b172-537e3a2246f4",
+      "id": "cece9161-e948-4d2f-8331-526c2203cbb1",
       "name": "YouTube: set thumbnail",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -679,7 +677,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ snippet: { playlistId: ({\"long\": \"PLG2aMC7cvXrs\", \"short\": \"PLbc1d1AMprEI\"})[$('Pick approved rows').item.json.format] || 'PLG2aMC7cvXrs', resourceId: { kind: 'youtube#video', videoId: $('YouTube: upload').item.json.uploadId } } }) }}"
       },
-      "id": "876488c9-9294-4052-87b8-5ee848bed9f2",
+      "id": "6fda665a-0216-4d69-852b-788494b2b56e",
       "name": "YouTube: add to playlist",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -708,7 +706,7 @@
           },
           "conditions": [
             {
-              "id": "96827104-7991-4a36-9277-1d93d1a7ecaf",
+              "id": "90873e2e-9d1f-4956-8ff1-d259674a35d4",
               "leftValue": "={{ $('Pick approved rows').item.json.format === 'short' && !!$env.IG_USER_ID && $env.IG_USER_ID !== '0' }}",
               "operator": {
                 "type": "boolean",
@@ -721,7 +719,7 @@
         },
         "options": {}
       },
-      "id": "a65bb4e2-45d0-4939-a20b-2963f4297d9f",
+      "id": "7013d132-fbca-4a2f-82ee-3b9aa0a2e2f4",
       "name": "Short and Instagram set up?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -735,7 +733,7 @@
         "jsCode": "\n    const r = $('Pick approved rows').item.json;\n    const kids = String(r.made_for_kids).toLowerCase() === 'true';\n    const caption = kids\n      ? `Tonight's bedtime story for your little one 🌙 ${r.title}\\nFull episode on our YouTube channel.`\n      : `${r.title}\\n${r.description}`;\n    return { json: { video_url: r.video_url, caption } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "ef212903-0196-4aef-9a42-e01310a81d59",
+      "id": "0c06c2ff-9771-40b6-9bdb-2c4a16316765",
       "name": "Instagram caption",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -773,7 +771,7 @@
           ]
         }
       },
-      "id": "d93ba311-d212-4565-aa16-540367596135",
+      "id": "ffbbda10-2b17-4e86-ae32-cc01fdcc0fe2",
       "name": "Instagram: create Reel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -791,7 +789,7 @@
         "amount": 90,
         "unit": "seconds"
       },
-      "id": "efc1bfe6-c30e-47b3-9b75-e1cafcffb2ee",
+      "id": "4bec5351-e9aa-4869-a9fb-d2d4f381b15f",
       "name": "Wait 90 sec",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -799,7 +797,7 @@
         2420,
         480
       ],
-      "webhookId": "8eb29c33-4b6c-4f56-b5dc-54632ff68296"
+      "webhookId": "27c56268-b2cf-413c-aa98-8d830c285246"
     },
     {
       "parameters": {
@@ -818,7 +816,7 @@
           ]
         }
       },
-      "id": "40a5ad56-7903-4115-b354-1ed1fa80edf7",
+      "id": "6cec9a06-0b11-4a17-a7e5-f28c3508b4cc",
       "name": "Instagram: publish Reel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -836,7 +834,7 @@
         "jsCode": "\n    const r = $('Pick approved rows').item.json;\n    return { json: { id: r.id, status: 'Published', youtube_id: $('YouTube: upload').item.json.uploadId,\n      published: new Date().toISOString().slice(0, 16), notes: $env.PUBLISH_MODE === 'public' ? 'live' : 'uploaded private (test mode)' } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "fd35e5c0-c603-4435-ac69-8783d5ed8be0",
+      "id": "01d4aed8-208f-4e52-9c9f-b4b551b88382",
       "name": "Mark published",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -868,7 +866,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "569e2d5b-94a3-4d9a-b8b3-d26b970b7827",
+      "id": "7aa3b40d-a05b-4106-aafd-f4a5a305b800",
       "name": "Board: published",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -892,7 +890,7 @@
           "parse_mode": "HTML"
         }
       },
-      "id": "30177f63-3586-433e-ba2c-7e412578f4be",
+      "id": "10530776-9e82-4299-8786-72ef38f7e34c",
       "name": "Published alert",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
