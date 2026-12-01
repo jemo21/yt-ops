@@ -70,7 +70,9 @@ SIZES = {"long": (1920, 1080, "16:9"), "short": (1080, 1920, "9:16")}
 
 # Matches the official cast portraits in data/files/cast/ (approved 1 Dec 2026).
 KIDS_STYLE = ("Bright, warm 2D picture-book illustration with clean outlines, rich friendly colours, "
-              "soft glowing light, rounded shapes, original characters, no text")
+              "soft glowing light, rounded shapes, original characters, no text. Full-bleed scene that "
+              "fills the whole frame edge to edge: no border, no white frame, no rounded corners, "
+              "not a sticker or card")
 STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE}
 # Expanded inside every image prompt so the cast looks the same in every scene.
 CHARACTERS = {
@@ -283,7 +285,41 @@ def still_to_clip(image, seconds, w, h, dest):
 
 
 PARALLAX = os.environ.get("PARALLAX", "on").lower() != "off" and parallax.available()
-CAMERA = "px1" if PARALLAX else "zoom"
+CAMERA = ("px2" if PARALLAX else "zoom2")  # bump when clip rendering changes
+
+
+def frame_trim(image):
+    """Pixels to cut from each side when the model drew a white frame or rounded white corners.
+    Walks inward along each corner's diagonal until the picture starts; 0 when there's no frame."""
+    import cv2
+    img = cv2.imread(str(image))
+    if img is None:
+        return 0
+    h, w = img.shape[:2]
+    limit = int(min(h, w) * 0.15)
+    hits = []
+    for cx, cy, dx, dy in ((0, 0, 1, 1), (w - 1, 0, -1, 1), (0, h - 1, 1, -1), (w - 1, h - 1, -1, -1)):
+        t = 0
+        while t < limit and img[cy + dy * t, cx + dx * t].min() > 225:
+            t += 1
+        hits.append(t)
+    framed = sorted(hits)[1]  # at least three corners must be white, so one cloud can't fool it
+    return framed + 6 if framed > 2 else 0
+
+
+def clean_picture(img, work, i):
+    """Copy of the scene picture with any white frame trimmed off, plus the trim as a fraction."""
+    trim = frame_trim(img)
+    if not trim:
+        return img, (0.0, 0.0)
+    import cv2
+    pic = cv2.imread(str(img))
+    h, w = pic.shape[:2]
+    out = work / f"scene_{i:03}_clean.png"
+    if not out.exists():
+        cv2.imwrite(str(out), pic[trim:h - trim, trim:w - trim])
+    log(f"scene {i}: trimmed a {trim}px white frame")
+    return out, (trim / w, trim / h)
 
 
 def still_scene(image, seconds, w, h, dest, seed="", index=0):
@@ -299,8 +335,10 @@ def still_scene(image, seconds, w, h, dest, seed="", index=0):
     return still_to_clip(image, seconds, w, h, dest)
 
 
-def video_to_clip(video, seconds, w, h, dest, start=0.0):
-    vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
+def video_to_clip(video, seconds, w, h, dest, start=0.0, trim=(0.0, 0.0)):
+    fx, fy = trim  # cut a white frame the source picture had (fraction of width, height)
+    pre = f"crop=iw*{1 - 2 * fx:.4f}:ih*{1 - 2 * fy:.4f}," if fx or fy else ""
+    vf = (f"{pre}scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
           f"fps=30,format=yuv420p")
     # loop short source clips so they always fill the slot
     run(["ffmpeg", "-y", "-stream_loop", "-1", "-ss", str(start), "-i", str(video),
@@ -445,20 +483,21 @@ def produce(row, skip_ai=False):
             if not img.exists():
                 gemini_image(f"{style}. {expand_cast(sc['prompt'])}", aspect, img,
                              refs=cast_refs(row.get("channel", ""), sc["prompt"]))
+            pic, trim = clean_picture(img, work, i)
             animated = False
             if sc.get("motion") and motion_used < MAX_MOTION_SHOTS and not skip_ai and motion_provider():
                 raw = work / f"motion_{i:03}.mp4"
                 try:
                     if not raw.exists():
                         seedance_clip(img, sc["prompt"], per_scene, aspect, raw)
-                    video_to_clip(raw, per_scene, w, h, part)
+                    video_to_clip(raw, per_scene, w, h, part, trim=trim)
                     motion_used += 1
                     animated = True
                 except Exception as e:  # a failed motion shot falls back to a still, never fails the video
                     log(f"motion shot {i} fell back to still: {e}")
                     raw.unlink(missing_ok=True)
             if not animated:
-                still_scene(img, per_scene, w, h, part, seed=rid, index=i)
+                still_scene(pic, per_scene, w, h, part, seed=rid, index=i)
         parts.append(part)
 
     srt = work / "captions.srt"
