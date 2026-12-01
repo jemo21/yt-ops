@@ -14,7 +14,7 @@ kids_hi: off   <!-- change to "on" in month 2 -->
 
 ## Topics to do more of
 - GTA: character facts (Lucia, Jason), "GTA 5 vs GTA 6" comparisons, number lists, crossovers with big streamers (commentary only)
-- Kids: sharing, honesty and bravery stories with Gullu, Jugnu and Daadi Kachhua; 25–30 min bedtime compilations
+- Kids: sharing, honesty and bravery stories with Gullu, Jugnu and Granny Tortoise (Daadi Kachhua in Hindi-Urdu); 25–30 min bedtime compilations
 
 ## Topics to stop
 - GTA: creator-economy topics ("why YouTubers..."), 120 views

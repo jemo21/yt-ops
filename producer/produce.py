@@ -78,6 +78,8 @@ STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE}
 CHARACTERS = {
     "Gullu": "Gullu (a small grey baby elephant with big pink-lined ears and a red knitted scarf)",
     "Jugnu": "Jugnu (a small round green firefly with big brown eyes, striped antennae and a glowing yellow tail)",
+    # English stories call her Granny Tortoise; Hindi-Urdu stories call her Daadi Kachhua.
+    "Granny Tortoise": "Granny Tortoise (an old grandmother tortoise with a brown patterned shell and round gold glasses)",
     "Daadi Kachhua": "Daadi Kachhua (an old grandmother tortoise with a brown patterned shell and round gold glasses)",
     "the pond": "the village pond with lotus leaves beside a giant banyan tree",
 }
@@ -417,7 +419,7 @@ def cast_refs(channel, prompt):
     if channel not in thumbs.BRAND:
         return []
     cast = cast_portraits()
-    return [cast[slug] for slug, name, _ in thumbs.CAST_ORDER if name in prompt and slug in cast]
+    return [cast[slug] for slug in thumbs.names_in(prompt) if slug in cast]
 
 
 THUMB_DESIGN_VERSION = "3"  # bump to redraw every thumbnail with a new design
@@ -462,7 +464,8 @@ def produce(row, skip_ai=False):
     if isinstance(scenes, str):
         scenes = json.loads(scenes)
 
-    voice = work / "voice.mp3"
+    script_key = hashlib.sha1(f"{row['script']}|{lang}".encode()).hexdigest()[:8]
+    voice = work / f"voice-{script_key}.mp3"  # new script text = new recording
     if not voice.exists():
         tts(row["script"], lang, voice)
     total = media_duration(voice)
@@ -500,7 +503,7 @@ def produce(row, skip_ai=False):
                 still_scene(pic, per_scene, w, h, part, seed=rid, index=i)
         parts.append(part)
 
-    srt = work / "captions.srt"
+    srt = work / f"captions-{script_key}.srt"
     if not srt.exists():
         try:
             captions(voice, lang, srt)

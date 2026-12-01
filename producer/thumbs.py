@@ -28,7 +28,15 @@ CAST_PORTRAIT = (
     "Only this one character. No text, no letters, no border"
 )
 CAST_ORDER = [("gullu", "Gullu", "light sky blue"), ("jugnu", "Jugnu", "soft lilac"),
-              ("daadi", "Daadi Kachhua", "pale mint green")]
+              ("daadi", "Granny Tortoise", "pale mint green")]
+# Other names a character goes by (the Hindi-Urdu channel calls Granny Tortoise "Daadi Kachhua").
+CAST_ALIASES = {"daadi": ["Daadi Kachhua", "Daadi", "Granny"]}
+
+
+def names_in(prompt):
+    """Cast slugs mentioned in a prompt, by name or alias."""
+    return [slug for slug, name, _ in CAST_ORDER
+            if any(n in prompt for n in [name] + CAST_ALIASES.get(slug, []))]
 
 BRAND = {
     "kids_en": {"badge": "Gullu & Friends", "tag": {"long": "BEDTIME STORY", "short": "STORY SHORT"},
