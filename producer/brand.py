@@ -1,0 +1,108 @@
+"""Channel artwork for Gullu & Friends: profile picture, banner and video watermark.
+
+Made once by the producer at start-up (see app.py) into data/files/brand/, so the owner can
+download them from https://<domain>/files/brand/ and upload them in YouTube Studio.
+Delete a file there and restart the producer to make it again.
+"""
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter
+
+import thumbs
+
+BANNER_W, BANNER_H = 2560, 1440
+SAFE_W, SAFE_H = 1546, 423  # the part every device shows
+
+TAGLINE = "Gentle bedtime stories for little ones"
+SCHEDULE = "New stories every Tuesday & Friday"
+
+BANNER_ART = (
+    "Wide panoramic landscape for a children's bedtime-story channel banner. A calm village pond "
+    "with big lotus leaves and pink lotus flowers, a giant friendly banyan tree on the far left and "
+    "soft green hills on the far right, golden evening sky with pink and peach clouds, a few glowing "
+    "fireflies. The whole middle of the picture is open sky and calm water with no objects, leaving "
+    "a wide empty band for a title. Bright, warm 2D picture-book illustration with clean outlines, "
+    "rich friendly colours, soft glowing light. No characters, no animals, no text, no letters"
+)
+
+
+def profile(cast, dest):
+    """800x800 picture: Gullu, the series lead (YouTube shows it as a circle)."""
+    img = thumbs.cover(Image.open(cast["gullu"]).convert("RGB"), 800, 800)
+    img.save(dest, "PNG", optimize=True)
+
+
+def watermark(cast, dest):
+    """150x150 round Gullu sticker with a transparent corner, for video branding."""
+    st = thumbs.avatar(cast["gullu"], 138, ring=6)
+    out = Image.new("RGBA", (150, 150), (0, 0, 0, 0))
+    out.alpha_composite(st, ((150 - st.width) // 2, (150 - st.height) // 2))
+    out.save(dest, "PNG", optimize=True)
+
+
+def banner(art_path, cast, dest):
+    b = thumbs.BRAND["kids_en"]
+    base = thumbs.cover(Image.open(art_path).convert("RGB"), BANNER_W, BANNER_H)
+
+    # Soft band behind the safe area so the title reads on any sky.
+    band = Image.new("L", (BANNER_W, BANNER_H), 0)
+    top = (BANNER_H - SAFE_H) // 2
+    ImageDraw.Draw(band).rounded_rectangle(
+        ((BANNER_W - SAFE_W) // 2 - 40, top - 30, (BANNER_W + SAFE_W) // 2 + 40, top + SAFE_H + 30),
+        radius=120, fill=120)
+    band = band.filter(ImageFilter.GaussianBlur(60))
+    base = Image.composite(Image.new("RGB", base.size, b["stroke"]), base, band)
+
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    left = (BANNER_W - SAFE_W) // 2 + 30
+
+    # Three cast stickers on the left of the safe area.
+    size, ring, step = 200, 9, 140
+    stickers = [thumbs.avatar(cast[s], size, ring) for s, _, _ in thumbs.CAST_ORDER if s in cast]
+    sy = top + (SAFE_H - (size + ring * 2)) // 2
+    shadow = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    for i, st in enumerate(stickers):
+        ImageDraw.Draw(shadow).ellipse((left + i * step + 6, sy + 12, left + i * step + st.width + 6,
+                                        sy + 12 + st.height), fill=(0, 0, 0, 120))
+    layer = Image.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(10)), layer)
+    for i, st in reversed(list(enumerate(stickers))):
+        layer.alpha_composite(st, (left + i * step, sy))
+
+    # Title, tagline and schedule to the right of the stickers.
+    d = ImageDraw.Draw(layer)
+    tx = left + (len(stickers) - 1) * step + size + ring * 2 + 60
+    right = (BANNER_W + SAFE_W) // 2 - 20
+    scale = 1.0
+    while scale > 0.5:  # shrink the words until all of them fit inside the safe area
+        tf, gf = thumbs.font(int(140 * scale)), thumbs.font(int(58 * scale), b"Bold")
+        widest = max(d.textlength("Gullu & Friends", font=tf), d.textlength(TAGLINE, font=gf) + 6)
+        if tx + widest <= right:
+            break
+        scale -= 0.04
+    d.text((tx, top + int(20 * scale)), "Gullu & Friends", font=tf, fill=b["text"],
+           stroke_width=int(12 * scale), stroke_fill=b["stroke"])
+    d.text((tx + 6, top + int(210 * scale)), TAGLINE, font=gf,
+           fill=b["accent"], stroke_width=int(6 * scale), stroke_fill=b["stroke"])
+    thumbs.pill(d, (tx + 6, top + int(305 * scale)), SCHEDULE, thumbs.font(int(44 * scale), b"Bold"),
+                b["badge_fill"], pad=(30, 10))
+
+    Image.alpha_composite(base.convert("RGBA"), layer).convert("RGB").save(dest, "PNG", optimize=True)
+
+
+def make_all(out_dir, cast, draw_art):
+    """draw_art(prompt, aspect, dest) makes the banner background with the image model."""
+    out = Path(out_dir) / "brand"
+    out.mkdir(parents=True, exist_ok=True)
+    if not all(k in cast for k in ("gullu", "jugnu", "daadi")):
+        return []
+    made = []
+    if not (out / "profile.png").exists():
+        profile(cast, out / "profile.png"); made.append("profile.png")
+    if not (out / "watermark.png").exists():
+        watermark(cast, out / "watermark.png"); made.append("watermark.png")
+    if not (out / "banner.png").exists():
+        art = out / "banner-art.png"
+        if not art.exists():
+            draw_art(BANNER_ART, "16:9", art)
+        banner(art, cast, out / "banner.png"); made.append("banner.png")
+    return made

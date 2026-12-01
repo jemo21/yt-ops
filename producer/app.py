@@ -15,10 +15,31 @@ from fastapi import FastAPI, Header, HTTPException
 
 from produce import produce
 
+
+def make_brand():
+    """Channel artwork, made once in the background at start-up (see brand.py)."""
+    try:
+        import brand
+        import produce as pr
+
+        def draw_art(prompt, aspect, dest):
+            try:
+                pr.gemini_image(prompt, aspect, dest, pr.THUMB_MODEL, size="2K")
+            except Exception:
+                pr.gemini_image(prompt, aspect, dest, pr.THUMB_MODEL)
+
+        with LOCK:
+            made = brand.make_all(pr.OUT_DIR, pr.cast_portraits(), draw_art)
+        if made:
+            print(f"[producer] brand artwork made: {made}", flush=True)
+    except Exception:
+        traceback.print_exc()
+
 app = FastAPI()
 JOBS = {}
 TOKEN = os.environ.get("PRODUCER_TOKEN", "")
 LOCK = threading.Semaphore(1)  # one render at a time on a small VPS
+threading.Thread(target=lambda: make_brand(), daemon=True).start()
 
 
 def check(token):

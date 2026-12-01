@@ -114,7 +114,7 @@ def check_prompt(prompt):
 
 # ---------- generation ----------
 
-def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=()):
+def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=(), size=None):
     """refs: image files the model should copy characters from (keeps the cast on-model)."""
     check_prompt(prompt)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -125,7 +125,7 @@ def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=()):
                   "exactly as they look there (same shape, colours and clothes). " + prompt)
     body = {"contents": [{"parts": parts + [{"text": prompt}]}],
             "generationConfig": {"responseModalities": ["IMAGE"],
-                                 "imageConfig": {"aspectRatio": aspect}}}
+                                 "imageConfig": {"aspectRatio": aspect, **({"imageSize": size} if size else {})}}}
     r = requests.post(url, params={"key": GEMINI_KEY}, json=body, timeout=180)
     r.raise_for_status()
     for part in r.json()["candidates"][0]["content"]["parts"]:
