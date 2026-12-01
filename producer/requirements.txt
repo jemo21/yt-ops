@@ -3,3 +3,5 @@ uvicorn==0.32.*
 requests==2.32.*
 faster-whisper==1.1.*
 pillow==11.*
+onnxruntime
+opencv-python-headless==4.*

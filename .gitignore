@@ -2,3 +2,4 @@
 .configured
 data/
 __pycache__/
+producer/models/

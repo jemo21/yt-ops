@@ -27,6 +27,7 @@ from pathlib import Path
 
 import requests
 
+import parallax
 import thumbs
 
 OUT_DIR = Path(os.environ.get("OUT_DIR", "/data/files"))
@@ -281,6 +282,23 @@ def still_to_clip(image, seconds, w, h, dest):
     return dest
 
 
+PARALLAX = os.environ.get("PARALLAX", "on").lower() != "off" and parallax.available()
+CAMERA = "px1" if PARALLAX else "zoom"
+
+
+def still_scene(image, seconds, w, h, dest, seed="", index=0):
+    """Still picture -> clip. Parallax camera when the depth model is installed, else slow zoom."""
+    if PARALLAX:
+        try:
+            moves = parallax.MOVES
+            start = int(hashlib.sha1(str(seed).encode()).hexdigest(), 16) % len(moves)
+            # rotate through the moves so two scenes in a row never move the same way
+            return parallax.render(image, seconds, w, h, dest, move=moves[(start + index) % len(moves)])
+        except Exception as e:
+            log(f"parallax failed, using slow zoom: {e}")
+    return still_to_clip(image, seconds, w, h, dest)
+
+
 def video_to_clip(video, seconds, w, h, dest, start=0.0):
     vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
           f"fps=30,format=yuv420p")
@@ -415,7 +433,7 @@ def produce(row, skip_ai=False):
 
     parts, motion_used = [], 0
     for i, sc in enumerate(scenes):
-        part = work / f"part_{i:03}.mp4"
+        part = work / f"part_{i:03}_{CAMERA}.mp4"  # new camera style = new parts, pictures reused
         if part.exists():
             parts.append(part)
             continue
@@ -440,7 +458,7 @@ def produce(row, skip_ai=False):
                     log(f"motion shot {i} fell back to still: {e}")
                     raw.unlink(missing_ok=True)
             if not animated:
-                still_to_clip(img, per_scene, w, h, part)
+                still_scene(img, per_scene, w, h, part, seed=rid, index=i)
         parts.append(part)
 
     srt = work / "captions.srt"
