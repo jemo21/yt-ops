@@ -15,7 +15,7 @@ import requests
 
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 QA_MODEL = os.environ.get("QA_MODEL", "claude-sonnet-5-5")
-QA_VERSION = 4  # bump when the review rules change, so every picture is checked again
+QA_VERSION = 5  # bump when the review rules change, so every picture is checked again
 QA = os.environ.get("VISUAL_QA", "on").lower() != "off"
 
 CAST = ["Gullu", "Jugnu", "Granny Tortoise", "Daadi Kachhua"]
@@ -79,13 +79,13 @@ def lint(scenes, fmt="long"):
     return problems
 
 
-def review(image_path, sc, style_note=""):
+def review(image_path, sc, style_note="", refs=()):
     """Ask a vision model whether the picture matches the shot. Returns (ok, problems)."""
     if not (QA and ANTHROPIC_KEY):
         return True, []
     cast, extras = cast_of(sc), sc.get("extras", [])
     question = (
-        "You are the director of a children's picture-book cartoon. Check this picture against the shot.\n"
+        "You are the director of a children's picture-book cartoon. Check the LAST picture against the shot.\n"
         f"Shot: {shot_of(sc)}\n"
         f"Narration during this shot: {sc.get('say', '(none)')}\n"
         f"Characters that must appear: {', '.join(cast) or 'none'}\n"
@@ -108,15 +108,30 @@ def review(image_path, sc, style_note=""):
         "object (for example more than one mango when the shot says one); an object that looks wrong "
         "(a mango cut open showing orange segments); visible text or letters; a white frame or border; "
         "lighting that clearly contradicts the time of day (bright midday sun when it should be evening or night); "
+        "a cast member who looks clearly different from the official design above (different colour, missing "
+        "glasses or scarf, wearing clothes such as a shawl, a different species look); an art style that clearly "
+        "differs from bright, clean-outlined, saturated 2D picture-book art (watercolour, pencil sketch, muted "
+        "washed-out colours); houses, huts, buildings, furniture or an indoor room; "
         "broken anatomy (extra limbs, merged bodies). Ignore small style differences.\n"
         'Reply with your counts in one short line, then the verdict as JSON: {"ok": true or false, "problems": ["short fix instruction", ...]}')
+    def part(path):
+        raw = open(path, "rb").read()
+        media = ("image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if raw[:3] == b"\xff\xd8\xff"
+                 else "image/webp" if raw[8:12] == b"WEBP" else "image/png")
+        return {"type": "image", "source": {"type": "base64", "media_type": media,
+                                            "data": base64.b64encode(raw).decode()}}
+    content = []
+    for r in refs:
+        content += [part(r), {"type": "text", "text": "Above: the official design of " +
+                              {"gullu": "Gullu", "jugnu": "Jugnu", "daadi": "Granny Tortoise"}.get(
+                              os.path.splitext(os.path.basename(str(r)))[0], "a cast member") + " (reference only)."}]
     raw = open(image_path, "rb").read()
     data = base64.b64encode(raw).decode()
     media = ("image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if raw[:3] == b"\xff\xd8\xff"
              else "image/webp" if raw[8:12] == b"WEBP" else "image/png")
     r = requests.post("https://api.anthropic.com/v1/messages", timeout=120, headers={
         "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-        json={"model": QA_MODEL, "max_tokens": 600, "messages": [{"role": "user", "content": [
+        json={"model": QA_MODEL, "max_tokens": 600, "messages": [{"role": "user", "content": content + [
             {"type": "image", "source": {"type": "base64", "media_type": media, "data": data}},
             {"type": "text", "text": question}]}]})
     r.raise_for_status()

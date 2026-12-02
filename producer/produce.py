@@ -84,7 +84,8 @@ KIDS_STYLE = ("Bright, warm 2D picture-book illustration with clean outlines, ri
               "segments) and appear only as many times as the scene says. Full-bleed scene that "
               "fills the whole frame edge to edge: no border, no white frame, no rounded corners, "
               "not a sticker or card. The story world is a green Indian village pond with a banyan tree, lotus "
-              "leaves, reeds and mango trees, and there are no humans or people anywhere in it")
+              "leaves, reeds and mango trees, and there are no humans or people anywhere in it. Always outdoors: no houses, huts, buildings, "
+              "furniture or rooms. Characters wear nothing except Gullu's red scarf and Granny's round glasses")
 STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE}
 # Expanded inside every image prompt so the cast looks the same in every scene.
 CHARACTERS = {
@@ -362,7 +363,7 @@ def draw_scene(sc, style, aspect, img, channel, work, i):
         prompt = base if not fixes else base + " Fix these problems from the last try: " + "; ".join(fixes)
         gemini_image(prompt, aspect, img, refs=refs)
         try:
-            ok, problems = director.review(img, sc)
+            ok, problems = director.review(img, sc, refs=refs)
             QA_STATS["checked"] += 1
         except Exception as e:  # the reviewer being down must never stop a render
             log(f"scene {i}: review skipped ({e})")
@@ -617,7 +618,7 @@ def produce(row, skip_ai=False):
             if img.exists() and not review_file.exists() and not skip_ai:
                 # a picture drawn before the reviewer existed gets checked once too
                 try:
-                    ok, problems = director.review(img, sc)
+                    ok, problems = director.review(img, sc, refs=cast_refs(row.get("channel", ""), " ".join(director.cast_of(sc)) + " " + director.shot_of(sc)))
                     review_file.write_text(json.dumps({"ok": ok, "problems": problems, "attempts": 0}))
                     QA_STATS["checked"] += 1
                 except Exception as e:  # not cached: it is checked again next render
