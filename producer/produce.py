@@ -19,6 +19,7 @@ import argparse
 import base64
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -27,6 +28,7 @@ from pathlib import Path
 
 import requests
 
+import director
 import parallax
 import thumbs
 
@@ -241,13 +243,19 @@ def seedance_clip(image_path, prompt, seconds, aspect, dest):
     return dest
 
 
-def tts(text, language, dest):
+def tts(text, language, dest, previous_text="", next_text=""):
+    """previous_text / next_text let ElevenLabs keep one natural flow across scene-by-scene lines."""
     if language == "en":
+        body = {"text": text, "model_id": "eleven_multilingual_v2"}
+        if previous_text:
+            body["previous_text"] = previous_text[-400:]
+        if next_text:
+            body["next_text"] = next_text[:400]
         r = requests.post(
             f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE}",
             params={"output_format": "mp3_44100_128"},
             headers={"xi-api-key": ELEVEN_KEY},
-            json={"text": text, "model_id": "eleven_multilingual_v2"}, timeout=300)
+            json=body, timeout=300)
     else:
         voice = AZURE_VOICES[language]
         lang = "hi-IN" if language == "hi" else "ur-PK"
@@ -280,6 +288,87 @@ def captions(audio, language, dest):
         lines += [str(i), f"{ts(seg.start)} --> {ts(seg.end)}", seg.text.strip(), ""]
     dest.write_text("\n".join(lines), encoding="utf-8")
     return dest
+
+
+GAP_SEC = 0.45   # breath between scenes
+TAIL_SEC = 1.5   # quiet hold on the last picture
+
+
+def _srt_time(t):
+    h, m = int(t // 3600), int(t % 3600 // 60)
+    s, ms = int(t % 60), int(round((t - int(t)) * 1000)) % 1000
+    return f"{h:02}:{m:02}:{s:02},{ms:03}"
+
+
+def narrate_scenes(scenes, lang, work):
+    """Record each scene's line on its own (with neighbouring lines as context), so every picture
+    lasts exactly as long as its narration. Returns (voice_track, durations, captions_srt)."""
+    vdir = work / "voice"
+    vdir.mkdir(exist_ok=True)
+    says = [sc["say"].strip() for sc in scenes]
+    clips, durations = [], []
+    for i, say in enumerate(says):
+        prev, nxt = " ".join(says[max(0, i - 2):i]), " ".join(says[i + 1:i + 3])
+        key = hashlib.sha1(f"{say}|{prev}|{nxt}|{lang}|{ELEVEN_VOICE}".encode()).hexdigest()[:10]
+        mp3 = vdir / f"line_{i:03}_{key}.mp3"
+        if not mp3.exists():
+            tts(say, lang, mp3, prev, nxt)
+        speech = media_duration(mp3)
+        lead = 0.25 if i == 0 else 0.0
+        dur = lead + speech + (TAIL_SEC if i == len(says) - 1 else GAP_SEC)
+        dur = math.ceil(dur * 30) / 30  # whole video frames, so picture and sound never drift
+        wav = vdir / f"line_{i:03}_{key}_{int(dur * 1000)}.wav"
+        if not wav.exists():  # speech placed in a block of exactly the scene's length
+            run(["ffmpeg", "-y", "-i", str(mp3), "-af",
+                 f"adelay={int(lead * 1000)}:all=1,apad=whole_dur={dur:.3f}",
+                 "-ar", "44100", "-ac", "1", "-t", f"{dur:.3f}", str(wav)])
+        clips.append((wav, lead, speech))
+        durations.append(dur)
+    key = hashlib.sha1("|".join(str(c[0].name) for c in clips).encode()).hexdigest()[:10]
+    voice = work / f"voice-locked-{key}.wav"
+    if not voice.exists():
+        listing = vdir / f"lines-{key}.txt"
+        listing.write_text("".join(f"file '{c[0].resolve()}'\n" for c in clips))
+        run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(voice)])
+
+    # Captions come from the script text, timed inside each scene's own speech.
+    lines, n, start = [], 1, 0.0
+    for (wav, lead, speech), say, dur in zip(clips, says, durations):
+        words = say.split()
+        chunks = [" ".join(words[k:k + 7]) for k in range(0, len(words), 7)] or [""]
+        total_chars = sum(len(c) for c in chunks) or 1
+        t = start + lead
+        for c in chunks:
+            d = speech * len(c) / total_chars
+            lines += [str(n), f"{_srt_time(t)} --> {_srt_time(t + d)}", c, ""]
+            n += 1
+            t += d
+        start += dur
+    srt = work / f"captions-locked-{key}.srt"
+    srt.write_text("\n".join(lines), encoding="utf-8")
+    return voice, durations, srt
+
+
+def draw_scene(sc, style, aspect, img, channel, work, i):
+    """Draw one picture, then let the director's reviewer check it; redraw up to twice if it fails."""
+    base = f"{style}. {expand_cast(director.shot_prompt(sc))}"
+    refs = cast_refs(channel, " ".join(director.cast_of(sc)) + " " + director.shot_of(sc))
+    fixes, verdict = [], {"ok": True, "problems": [], "attempts": 0}
+    for attempt in range(3):
+        prompt = base if not fixes else base + " Fix these problems from the last try: " + "; ".join(fixes)
+        gemini_image(prompt, aspect, img, refs=refs)
+        try:
+            ok, problems = director.review(img, sc)
+        except Exception as e:  # the reviewer being down must never stop a render
+            log(f"scene {i}: review skipped ({e})")
+            ok, problems = True, []
+        verdict = {"ok": ok, "problems": problems, "attempts": attempt + 1}
+        if ok:
+            break
+        log(f"scene {i}: reviewer asked for a redraw: {problems}")
+        fixes = problems
+    (work / f"scene_{i:03}.review.json").write_text(json.dumps(verdict))
+    return verdict
 
 
 # ---------- rendering ----------
@@ -473,21 +562,35 @@ def produce(row, skip_ai=False):
     if isinstance(scenes, str):
         scenes = json.loads(scenes)
 
-    script_key = hashlib.sha1(f"{row['script']}|{lang}".encode()).hexdigest()[:8]
-    voice = work / f"voice-{script_key}.mp3"  # new script text = new recording
-    if not voice.exists():
-        tts(row["script"], lang, voice)
-    total = media_duration(voice)
-    per_scene = total / len(scenes)
-    log(f"row {rid}: {len(scenes)} scenes, {total:.1f}s narration")
+    problems = director.lint(scenes, fmt)
+    if problems:
+        raise ValueError("script check failed: " + "; ".join(problems[:6]))
+
+    locked = all(str(sc.get("say", "")).strip() for sc in scenes)
+    if locked:  # every picture is timed to its own line: no drift possible
+        voice, durations, srt = narrate_scenes(scenes, lang, work)
+        script_key = None
+    else:       # older rows: one recording split evenly across the pictures
+        script_key = hashlib.sha1(f"{row['script']}|{lang}".encode()).hexdigest()[:8]
+        voice = work / f"voice-{script_key}.mp3"  # new script text = new recording
+        if not voice.exists():
+            tts(row["script"], lang, voice)
+        durations = [media_duration(voice) / len(scenes)] * len(scenes)
+        srt = None
+    total = sum(durations)
+    log(f"row {rid}: {len(scenes)} scenes, {total:.1f}s narration, {'scene-locked' if locked else 'even split'}")
+    reviews = []
 
     parts, motion_used = [], 0
     for i, sc in enumerate(scenes):
-        part = work / f"part_{i:03}_{CAMERA}.mp4"  # new camera style = new parts, pictures reused
+        per_scene = durations[i]
+        # new camera style or new timing = new clip; pictures are reused
+        part = work / f"part_{i:03}_{CAMERA}_{int(per_scene * 1000)}.mp4"
         note = work / f"scene_{i:03}.prompt.txt"
         # what the picture was drawn from; "redraw": 1 (or any new number) in a scene forces a redraw
-        wanted = f"{sc.get('prompt', '')}|redraw={sc.get('redraw', 0)}"
-        changed = "prompt" in sc and (note.read_text() != wanted if note.exists() else bool(sc.get("redraw")))
+        wanted = f"{director.shot_of(sc)}|redraw={sc.get('redraw', 0)}"
+        changed = ("prompt" in sc or "shot" in sc) and (
+            note.read_text() != wanted if note.exists() else bool(sc.get("redraw")))
         if part.exists() and not changed:
             parts.append(part)
             continue
@@ -501,9 +604,21 @@ def produce(row, skip_ai=False):
                 log(f"scene {i}: prompt changed, redrawing")
                 for old in (img, work / f"scene_{i:03}_clean.png", work / f"motion_{i:03}.mp4", part):
                     old.unlink(missing_ok=True)
+            review_file = work / f"scene_{i:03}.review.json"
+            if img.exists() and not review_file.exists() and not skip_ai:
+                # a picture drawn before the reviewer existed gets checked once too
+                try:
+                    ok, problems = director.review(img, sc)
+                except Exception as e:
+                    log(f"scene {i}: review skipped ({e})")
+                    ok, problems = True, []
+                review_file.write_text(json.dumps({"ok": ok, "problems": problems, "attempts": 0}))
+                if not ok:
+                    log(f"scene {i}: existing picture failed review, redrawing: {problems}")
+                    for old in (img, work / f"scene_{i:03}_clean.png", work / f"motion_{i:03}.mp4"):
+                        old.unlink(missing_ok=True)
             if not img.exists():
-                gemini_image(f"{style}. {expand_cast(sc['prompt'])}", aspect, img,
-                             refs=cast_refs(row.get("channel", ""), sc["prompt"]))
+                reviews.append(draw_scene(sc, style, aspect, img, row.get("channel", ""), work, i))
             if not note.exists() or note.read_text() != wanted:
                 note.write_text(wanted)
             pic, trim = clean_picture(img, work, i)
@@ -512,7 +627,7 @@ def produce(row, skip_ai=False):
                 raw = work / f"motion_{i:03}.mp4"
                 try:
                     if not raw.exists():
-                        seedance_clip(img, sc["prompt"], per_scene, aspect, raw)
+                        seedance_clip(img, director.shot_of(sc), per_scene, aspect, raw)
                     video_to_clip(raw, per_scene, w, h, part, trim=trim)
                     motion_used += 1
                     animated = True
@@ -523,13 +638,14 @@ def produce(row, skip_ai=False):
                 still_scene(pic, per_scene, w, h, part, seed=rid, index=i)
         parts.append(part)
 
-    srt = work / f"captions-{script_key}.srt"
-    if not srt.exists():
-        try:
-            captions(voice, lang, srt)
-        except Exception as e:  # captions are nice-to-have
-            log(f"captions skipped: {e}")
-            srt = None
+    if srt is None:  # older rows: captions from speech recognition
+        srt = work / f"captions-{script_key}.srt"
+        if not srt.exists():
+            try:
+                captions(voice, lang, srt)
+            except Exception as e:  # captions are nice-to-have
+                log(f"captions skipped: {e}")
+                srt = None
 
     safe = rid.replace("_", "-")  # underscores break Telegram links
     final = OUT_DIR / f"{safe}.mp4"
@@ -545,6 +661,9 @@ def produce(row, skip_ai=False):
         "thumbnail_path": str(thumb) if thumb and thumb.exists() else "",
         "duration_sec": round(media_duration(final), 1),
         "motion_shots": motion_used,
+        "timing": "scene-locked" if locked else "even split",
+        "redrawn_by_reviewer": sum(1 for r in reviews if r["attempts"] > 1),
+        "review_flags": [r["problems"] for r in reviews if not r["ok"]][:5],
     }
 
 

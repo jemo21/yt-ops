@@ -1,0 +1,113 @@
+"""Director checks for kids videos.
+
+1. lint(scenes): rules the script must follow before anything is drawn or recorded.
+2. shot_prompt(scene): turns a scene into an image prompt that names exactly who may appear.
+3. review(image, scene): an AI reviewer looks at a finished picture and says whether it matches
+   the shot (right characters, no extra animals, right object counts, nothing anatomically odd).
+   The producer redraws a picture that fails, up to two times, before anyone sees it.
+"""
+import base64
+import json
+import os
+import re
+
+import requests
+
+ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+QA_MODEL = os.environ.get("QA_MODEL", "claude-haiku-5-5")
+QA = os.environ.get("VISUAL_QA", "on").lower() != "off"
+
+CAST = ["Gullu", "Jugnu", "Granny Tortoise", "Daadi Kachhua"]
+ALIASES = {"Granny": "Granny Tortoise", "Daadi": "Daadi Kachhua"}
+ANIMAL_WORDS = r"\b(frog|bird|birds|squirrel|monkey|cat|dog|rabbit|hare|fish|duck|ducks|cow|goat|peacock|parrot|owl|butterfly|butterflies|bee|bees|snake|crow|mouse|deer|tiger|lion|bear|horse|hen|chicken|insect|insects)\b"
+
+
+def shot_of(sc):
+    return sc.get("shot") or sc.get("prompt", "")
+
+
+def cast_of(sc):
+    names = sc.get("cast")
+    if names is None:  # older rows: work out who is named in the shot
+        shot = shot_of(sc)
+        names = [n for n in CAST if n in shot] + [ALIASES[a] for a in ALIASES
+                                                    if re.search(rf"\b{a}\b", shot) and ALIASES[a] not in shot]
+    return [ALIASES.get(n, n) for n in names]
+
+
+def shot_prompt(sc):
+    """Image prompt: the shot plus a hard rule about who and what may appear."""
+    shot = shot_of(sc)
+    cast, extras = cast_of(sc), sc.get("extras", [])
+    allowed = cast + list(extras)
+    if allowed:
+        rule = ("Only these appear in the picture: " + ", ".join(allowed) +
+                ". No other characters, animals, insects or creatures anywhere, not even in the background.")
+    else:
+        rule = "Scenery only: no characters, animals, insects or creatures anywhere."
+    return f"{shot}. {rule}"
+
+
+def lint(scenes, fmt="long"):
+    """Problems a script must not have. Returns a list of strings (empty = fine)."""
+    problems = []
+    if not scenes:
+        return ["no scenes"]
+    locked = all("say" in s for s in scenes)
+    for i, sc in enumerate(scenes):
+        if "clip" in sc:
+            continue
+        shot, say = shot_of(sc), sc.get("say", "")
+        if not shot:
+            problems.append(f"scene {i}: no shot description")
+        if locked and not say.strip():
+            problems.append(f"scene {i}: no narration line")
+        if locked and len(say.split()) > 60:
+            problems.append(f"scene {i}: narration too long for one picture ({len(say.split())} words); split it")
+        for name in cast_of(sc):
+            if name not in CAST:
+                problems.append(f"scene {i}: unknown cast member {name!r}")
+        animals = set(re.findall(ANIMAL_WORDS, shot.lower()))
+        listed = " ".join(sc.get("extras", [])).lower()
+        stray = [a for a in animals if a not in listed]
+        if stray and "extras" in sc:
+            problems.append(f"scene {i}: shot shows {', '.join(stray)} but extras does not list it")
+    return problems
+
+
+def review(image_path, sc, style_note=""):
+    """Ask a vision model whether the picture matches the shot. Returns (ok, problems)."""
+    if not (QA and ANTHROPIC_KEY):
+        return True, []
+    cast, extras = cast_of(sc), sc.get("extras", [])
+    question = (
+        "You are the director of a children's picture-book cartoon. Check this picture against the shot.\n"
+        f"Shot: {shot_of(sc)}\n"
+        f"Narration during this shot: {sc.get('say', '(none)')}\n"
+        f"Characters that must appear: {', '.join(cast) or 'none'}\n"
+        f"Other animals allowed: {', '.join(extras) or 'none'}\n"
+        "Cast looks: Gullu is a small grey baby elephant with a red knitted scarf; Jugnu is a small round "
+        "green firefly with striped antennae and a glowing tail; Granny Tortoise is an old tortoise with "
+        "round gold glasses.\n"
+        "Fail the picture only for clear problems a parent or child would notice: a required character "
+        "missing; an extra animal or creature that is not allowed; the wrong number of an important "
+        "object (for example more than one mango when the shot says one); an object that looks wrong "
+        "(a mango cut open showing orange segments); visible text or letters; a white frame or border; "
+        "broken anatomy (extra limbs, merged bodies). Ignore small style differences.\n"
+        'Answer with JSON only: {"ok": true or false, "problems": ["short fix instruction", ...]}')
+    data = base64.b64encode(open(image_path, "rb").read()).decode()
+    r = requests.post("https://api.anthropic.com/v1/messages", timeout=120, headers={
+        "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+        json={"model": QA_MODEL, "max_tokens": 300, "messages": [{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}},
+            {"type": "text", "text": question}]}]})
+    r.raise_for_status()
+    text = "".join(b.get("text", "") for b in r.json().get("content", []))
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        return True, []
+    try:
+        verdict = json.loads(m.group(0))
+    except ValueError:
+        return True, []
+    return bool(verdict.get("ok", True)), [str(p) for p in verdict.get("problems", [])][:5]

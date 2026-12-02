@@ -188,7 +188,7 @@ return { json: { ...job, user_prompt: user } };
 """
 code(w, "Pack trend context", PACK, [880, 300], each=True)
 
-claude_body = "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: " + \
+claude_body = "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 32000, system: " + \
     json.dumps(SCRIPT_PROMPT) + ", messages: [{ role: 'user', content: $json.user_prompt }] }) }}"
 http(w, "Claude: write scripts", [1100, 300], "POST", "https://api.anthropic.com/v1/messages",
      headers=[("x-api-key", "={{ $env.ANTHROPIC_API_KEY }}"),
@@ -208,7 +208,9 @@ for (const item of $input.all()) {
       id: `${v.channel}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       status: 'Scripted', created: new Date().toISOString().slice(0, 10),
       channel: v.channel, language: v.language, format: v.format, topic: v.topic,
-      title: v.title, description: v.description, tags: v.tags, script: v.script,
+      title: v.title, description: v.description, tags: v.tags,
+      // the spoken script is always exactly the scene lines, so the board never disagrees with the video
+      script: (v.scene_prompts || []).every(s => s.say) ? v.scene_prompts.map(s => s.say.trim()).join(' ') : v.script,
       scene_prompts: JSON.stringify(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,
       thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,
       synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',
