@@ -599,7 +599,8 @@ def produce(row, skip_ai=False):
         wanted = f"{director.shot_of(sc)}|redraw={sc.get('redraw', 0)}"
         changed = ("prompt" in sc or "shot" in sc) and (
             note.read_text() != wanted if note.exists() else bool(sc.get("redraw")))
-        if part.exists() and not changed:
+        reviewed = "clip" in sc or skip_ai or (work / f"scene_{i:03}.qa.json").exists()
+        if part.exists() and not changed and (reviewed or not QA_STATS["enabled"]):
             parts.append(part)
             continue
         if "clip" in sc:
