@@ -77,7 +77,9 @@ SIZES = {"long": (1920, 1080, "16:9"), "short": (1080, 1920, "9:16")}
 
 # Matches the official cast portraits in data/files/cast/ (approved 1 Dec 2026).
 KIDS_STYLE = ("Bright, warm 2D picture-book illustration with clean outlines, rich friendly colours, "
-              "soft glowing light, rounded shapes, original characters, no text. Full-bleed scene that "
+              "soft glowing light, rounded shapes, original characters, no text. Everyday objects look "
+              "like the real thing (a cut mango shows yellow flesh and one flat seed, never orange "
+              "segments) and appear only as many times as the scene says. Full-bleed scene that "
               "fills the whole frame edge to edge: no border, no white frame, no rounded corners, "
               "not a sticker or card")
 STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE}
@@ -482,7 +484,11 @@ def produce(row, skip_ai=False):
     parts, motion_used = [], 0
     for i, sc in enumerate(scenes):
         part = work / f"part_{i:03}_{CAMERA}.mp4"  # new camera style = new parts, pictures reused
-        if part.exists():
+        note = work / f"scene_{i:03}.prompt.txt"
+        # what the picture was drawn from; "redraw": 1 (or any new number) in a scene forces a redraw
+        wanted = f"{sc.get('prompt', '')}|redraw={sc.get('redraw', 0)}"
+        changed = "prompt" in sc and (note.read_text() != wanted if note.exists() else bool(sc.get("redraw")))
+        if part.exists() and not changed:
             parts.append(part)
             continue
         if "clip" in sc:
@@ -490,9 +496,16 @@ def produce(row, skip_ai=False):
             video_to_clip(clip, per_scene, w, h, part, sc.get("start", 0))
         else:
             img = work / f"scene_{i:03}.png"
+            # Editing a scene's prompt on the board redraws just that scene (and its clip and motion shot).
+            if img.exists() and changed:
+                log(f"scene {i}: prompt changed, redrawing")
+                for old in (img, work / f"scene_{i:03}_clean.png", work / f"motion_{i:03}.mp4", part):
+                    old.unlink(missing_ok=True)
             if not img.exists():
                 gemini_image(f"{style}. {expand_cast(sc['prompt'])}", aspect, img,
                              refs=cast_refs(row.get("channel", ""), sc["prompt"]))
+            if not note.exists() or note.read_text() != wanted:
+                note.write_text(wanted)
             pic, trim = clean_picture(img, work, i)
             animated = False
             if sc.get("motion") and motion_used < MAX_MOTION_SHOTS and not skip_ai and motion_provider():
