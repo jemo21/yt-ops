@@ -374,7 +374,7 @@ def draw_scene(sc, style, aspect, img, channel, work, i):
             break
         log(f"scene {i}: reviewer asked for a redraw: {problems}")
         fixes = problems
-    (work / f"scene_{i:03}.qa.json").write_text(json.dumps(verdict))
+    (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").write_text(json.dumps(verdict))
     return verdict
 
 
@@ -599,7 +599,7 @@ def produce(row, skip_ai=False):
         wanted = f"{director.shot_of(sc)}|redraw={sc.get('redraw', 0)}"
         changed = ("prompt" in sc or "shot" in sc) and (
             note.read_text() != wanted if note.exists() else bool(sc.get("redraw")))
-        reviewed = "clip" in sc or skip_ai or (work / f"scene_{i:03}.qa.json").exists()
+        reviewed = "clip" in sc or skip_ai or (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").exists()
         if part.exists() and not changed and (reviewed or not QA_STATS["enabled"]):
             parts.append(part)
             continue
@@ -613,7 +613,7 @@ def produce(row, skip_ai=False):
                 log(f"scene {i}: prompt changed, redrawing")
                 for old in (img, work / f"scene_{i:03}_clean.png", work / f"motion_{i:03}.mp4", part):
                     old.unlink(missing_ok=True)
-            review_file = work / f"scene_{i:03}.qa.json"
+            review_file = work / f"scene_{i:03}.qa-{director.QA_VERSION}.json"
             if img.exists() and not review_file.exists() and not skip_ai:
                 # a picture drawn before the reviewer existed gets checked once too
                 try:
