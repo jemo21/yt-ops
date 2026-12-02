@@ -36,8 +36,15 @@ MUSIC_DIR = Path(os.environ.get("MUSIC_DIR", "/data/music"))
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
 
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
-IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-3.1-flash-image-preview")
-THUMB_MODEL = os.environ.get("THUMB_MODEL", "gemini-3-pro-image-preview")
+# Nano Banana 2.1 (GA Oct 2026): half the price of Nano Banana 2 and better character consistency.
+# Older model ids found in .env are upgraded here, so the server needs no .env edit.
+MODEL_UPGRADES = {"gemini-3.1-flash-image-preview": "gemini-nano-banana-2.1",
+                  "gemini-3.1-flash-image": "gemini-nano-banana-2.1",
+                  "gemini-3-pro-image-preview": "gemini-nano-banana-2.1"}
+IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-nano-banana-2.1")
+THUMB_MODEL = os.environ.get("THUMB_MODEL", "gemini-nano-banana-2.1")
+IMAGE_MODEL = MODEL_UPGRADES.get(IMAGE_MODEL, IMAGE_MODEL)
+THUMB_MODEL = MODEL_UPGRADES.get(THUMB_MODEL, THUMB_MODEL)
 # Seedance motion shots: three interchangeable providers. The first one with a key is used,
 # unless MOTION_PROVIDER names one (openrouter | byteplus | fal | off).
 OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
