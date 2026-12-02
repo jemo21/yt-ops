@@ -42,9 +42,9 @@ def shot_prompt(sc):
     allowed = cast + list(extras)
     if allowed:
         rule = ("Only these appear in the picture: " + ", ".join(allowed) +
-                ". No other characters, animals, insects or creatures anywhere, not even in the background.")
+                ". No people, and no other characters, animals, insects or creatures anywhere, not even in the background.")
     else:
-        rule = "Scenery only: no characters, animals, insects or creatures anywhere."
+        rule = "Scenery only: no people, characters, animals, insects or creatures anywhere."
     return f"{shot}. {rule}"
 
 
@@ -89,17 +89,25 @@ def review(image_path, sc, style_note=""):
         "Cast looks: Gullu is a small grey baby elephant with a red knitted scarf; Jugnu is a small round "
         "green firefly with striped antennae and a glowing tail; Granny Tortoise is an old tortoise with "
         "round gold glasses.\n"
+        "The story world is a green Indian village pond with a banyan tree, lotus leaves, reeds and mango trees. "
+        "There are no humans in this world.\n"
         "Fail the picture only for clear problems a parent or child would notice: a required character "
-        "missing; an extra animal or creature that is not allowed; the wrong number of an important "
+        "missing; any human or person anywhere, even tiny in the background; an extra animal or creature "
+        "that is not allowed; a setting that does not belong to the pond world (desert, cactus, city, snow); "
+        "the picture drawn as a sticker, cut-out, circle or card on a plain or white background instead of "
+        "a full scene; the wrong number of an important "
         "object (for example more than one mango when the shot says one); an object that looks wrong "
         "(a mango cut open showing orange segments); visible text or letters; a white frame or border; "
         "broken anatomy (extra limbs, merged bodies). Ignore small style differences.\n"
         'Answer with JSON only: {"ok": true or false, "problems": ["short fix instruction", ...]}')
-    data = base64.b64encode(open(image_path, "rb").read()).decode()
+    raw = open(image_path, "rb").read()
+    data = base64.b64encode(raw).decode()
+    media = ("image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if raw[:3] == b"\xff\xd8\xff"
+             else "image/webp" if raw[8:12] == b"WEBP" else "image/png")
     r = requests.post("https://api.anthropic.com/v1/messages", timeout=120, headers={
         "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
         json={"model": QA_MODEL, "max_tokens": 300, "messages": [{"role": "user", "content": [
-            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}},
+            {"type": "image", "source": {"type": "base64", "media_type": media, "data": data}},
             {"type": "text", "text": question}]}]})
     r.raise_for_status()
     text = "".join(b.get("text", "") for b in r.json().get("content", []))

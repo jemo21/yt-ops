@@ -83,7 +83,8 @@ KIDS_STYLE = ("Bright, warm 2D picture-book illustration with clean outlines, ri
               "like the real thing (a cut mango shows yellow flesh and one flat seed, never orange "
               "segments) and appear only as many times as the scene says. Full-bleed scene that "
               "fills the whole frame edge to edge: no border, no white frame, no rounded corners, "
-              "not a sticker or card")
+              "not a sticker or card. The story world is a green Indian village pond with a banyan tree, lotus "
+              "leaves, reeds and mango trees, and there are no humans or people anywhere in it")
 STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE}
 # Expanded inside every image prompt so the cast looks the same in every scene.
 CHARACTERS = {
@@ -349,6 +350,9 @@ def narrate_scenes(scenes, lang, work):
     return voice, durations, srt
 
 
+QA_STATS = {}
+
+
 def draw_scene(sc, style, aspect, img, channel, work, i):
     """Draw one picture, then let the director's reviewer check it; redraw up to twice if it fails."""
     base = f"{style}. {expand_cast(director.shot_prompt(sc))}"
@@ -359,15 +363,18 @@ def draw_scene(sc, style, aspect, img, channel, work, i):
         gemini_image(prompt, aspect, img, refs=refs)
         try:
             ok, problems = director.review(img, sc)
+            QA_STATS["checked"] += 1
         except Exception as e:  # the reviewer being down must never stop a render
             log(f"scene {i}: review skipped ({e})")
+            QA_STATS["skipped"] += 1
+            QA_STATS["last_error"] = str(e)[:200]
             ok, problems = True, []
         verdict = {"ok": ok, "problems": problems, "attempts": attempt + 1}
         if ok:
             break
         log(f"scene {i}: reviewer asked for a redraw: {problems}")
         fixes = problems
-    (work / f"scene_{i:03}.review.json").write_text(json.dumps(verdict))
+    (work / f"scene_{i:03}.qa.json").write_text(json.dumps(verdict))
     return verdict
 
 
@@ -551,6 +558,7 @@ def make_thumbnail(row, safe, style, work):
 
 def produce(row, skip_ai=False):
     """Produce one video. Returns dict with public URLs and local paths."""
+    QA_STATS.clear(); QA_STATS.update(checked=0, skipped=0, failed_existing=0, enabled=bool(director.QA and director.ANTHROPIC_KEY))
     rid = str(row["id"])
     fmt = row.get("format", "long")
     lang = row.get("language", "en")
@@ -604,16 +612,20 @@ def produce(row, skip_ai=False):
                 log(f"scene {i}: prompt changed, redrawing")
                 for old in (img, work / f"scene_{i:03}_clean.png", work / f"motion_{i:03}.mp4", part):
                     old.unlink(missing_ok=True)
-            review_file = work / f"scene_{i:03}.review.json"
+            review_file = work / f"scene_{i:03}.qa.json"
             if img.exists() and not review_file.exists() and not skip_ai:
                 # a picture drawn before the reviewer existed gets checked once too
                 try:
                     ok, problems = director.review(img, sc)
-                except Exception as e:
+                    review_file.write_text(json.dumps({"ok": ok, "problems": problems, "attempts": 0}))
+                    QA_STATS["checked"] += 1
+                except Exception as e:  # not cached: it is checked again next render
                     log(f"scene {i}: review skipped ({e})")
+                    QA_STATS["skipped"] += 1
+                    QA_STATS["last_error"] = str(e)[:200]
                     ok, problems = True, []
-                review_file.write_text(json.dumps({"ok": ok, "problems": problems, "attempts": 0}))
                 if not ok:
+                    QA_STATS["failed_existing"] += 1
                     log(f"scene {i}: existing picture failed review, redrawing: {problems}")
                     for old in (img, work / f"scene_{i:03}_clean.png", work / f"motion_{i:03}.mp4"):
                         old.unlink(missing_ok=True)
@@ -664,6 +676,7 @@ def produce(row, skip_ai=False):
         "timing": "scene-locked" if locked else "even split",
         "redrawn_by_reviewer": sum(1 for r in reviews if r["attempts"] > 1),
         "review_flags": [r["problems"] for r in reviews if not r["ok"]][:5],
+        "picture_review": dict(QA_STATS),
     }
 
 
