@@ -15,7 +15,7 @@ import requests
 
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 QA_MODEL = os.environ.get("QA_MODEL", "claude-sonnet-5-5")
-QA_VERSION = 3  # bump when the review rules change, so every picture is checked again
+QA_VERSION = 4  # bump when the review rules change, so every picture is checked again
 QA = os.environ.get("VISUAL_QA", "on").lower() != "off"
 
 CAST = ["Gullu", "Jugnu", "Granny Tortoise", "Daadi Kachhua"]
@@ -46,6 +46,9 @@ def shot_prompt(sc):
                 ". No people, and no other characters, animals, insects or creatures anywhere, not even in the background.")
     else:
         rule = "Scenery only: no people, characters, animals, insects or creatures anywhere."
+    when = str(sc.get("time", "")).strip()
+    if when:
+        rule += f" Time of day: {when}; the light and the sky must clearly show it."
     return f"{shot}. {rule}"
 
 
@@ -87,6 +90,7 @@ def review(image_path, sc, style_note=""):
         f"Narration during this shot: {sc.get('say', '(none)')}\n"
         f"Characters that must appear: {', '.join(cast) or 'none'}\n"
         f"Other animals allowed: {', '.join(extras) or 'none'}\n"
+        f"Time of day: {sc.get('time') or 'not specified'}\n"
         "Cast looks: Gullu is a small grey baby elephant with a red knitted scarf; Jugnu is a small round "
         "green firefly with striped antennae and a glowing tail; Granny Tortoise is an old tortoise with "
         "round gold glasses.\n"
@@ -103,6 +107,7 @@ def review(image_path, sc, style_note=""):
         "a full scene; the wrong number of an important "
         "object (for example more than one mango when the shot says one); an object that looks wrong "
         "(a mango cut open showing orange segments); visible text or letters; a white frame or border; "
+        "lighting that clearly contradicts the time of day (bright midday sun when it should be evening or night); "
         "broken anatomy (extra limbs, merged bodies). Ignore small style differences.\n"
         'Reply with your counts in one short line, then the verdict as JSON: {"ok": true or false, "problems": ["short fix instruction", ...]}')
     raw = open(image_path, "rb").read()

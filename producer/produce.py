@@ -596,7 +596,7 @@ def produce(row, skip_ai=False):
         part = work / f"part_{i:03}_{CAMERA}_{int(per_scene * 1000)}.mp4"
         note = work / f"scene_{i:03}.prompt.txt"
         # what the picture was drawn from; "redraw": 1 (or any new number) in a scene forces a redraw
-        wanted = f"{director.shot_of(sc)}|redraw={sc.get('redraw', 0)}"
+        wanted = f"{director.shot_of(sc)}|redraw={sc.get('redraw', 0)}" + (f"|time={sc['time']}" if sc.get("time") else "")
         changed = ("prompt" in sc or "shot" in sc) and (
             note.read_text() != wanted if note.exists() else bool(sc.get("redraw")))
         reviewed = "clip" in sc or skip_ai or (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").exists()
