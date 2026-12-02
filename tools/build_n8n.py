@@ -59,6 +59,21 @@ class WF:
             self.link(a, b)
 
     def dump(self, path):
+        # n8n (v1 order) runs sibling branches top to bottom and finishes one before the next. Draw the
+        # publish branch above the render branch so approved videos upload before the render branch
+        # sits waiting for Telegram approvals.
+        if any(n["name"] == "Pick approved rows" for n in self.nodes):
+            seen, todo = set(), ["Pick approved rows"]
+            while todo:
+                x = todo.pop()
+                if x in seen:
+                    continue
+                seen.add(x)
+                for outs in self.conn.get(x, {}).get("main", []):
+                    todo += [c["node"] for c in outs]
+            for n in self.nodes:
+                if n["name"] in seen and n["position"][1] >= 0:
+                    n["position"] = [n["position"][0], n["position"][1] - 1100]
         for n in self.nodes:
             attach_creds(n)
             if n["name"].startswith("Instagram: "):
