@@ -423,7 +423,8 @@ def clean_picture(img, work, i):
     import cv2
     pic = cv2.imread(str(img))
     h, w = pic.shape[:2]
-    out = work / f"scene_{i:03}_clean.png"
+    # keyed to this exact picture: a redrawn picture never reuses an old trimmed copy
+    out = work / f"scene_{i:03}_clean_{hashlib.sha1(img.read_bytes()).hexdigest()[:10]}.png"
     if not out.exists():
         cv2.imwrite(str(out), pic[trim:h - trim, trim:w - trim])
     log(f"scene {i}: trimmed a {trim}px white frame")
