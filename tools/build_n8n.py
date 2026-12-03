@@ -105,7 +105,8 @@ def code(wf, name, js, pos, each=False):
 
 
 def http(wf, name, pos, method, url, query=None, headers=None, json_body=None,
-         cred=None, file_response=False, binary_body=None, retry=True, **more):
+         cred=None, file_response=False, binary_body=None, retry=True, raw_body=None,
+         text_response=False, **more):
     p = {"method": method, "url": url, "options": {}}
     if cred:
         p["authentication"] = "predefinedCredentialType"
@@ -124,8 +125,14 @@ def http(wf, name, pos, method, url, query=None, headers=None, json_body=None,
         p["sendBody"] = True
         p["contentType"] = "binaryData"
         p["inputDataFieldName"] = binary_body
+    if raw_body:
+        p["sendBody"] = True
+        p["contentType"] = "raw"
+        p["rawContentType"], p["body"] = raw_body
     if file_response:
         p["options"]["response"] = {"response": {"responseFormat": "file"}}
+    if text_response:
+        p["options"]["response"] = {"response": {"responseFormat": "text", "outputPropertyName": "data"}}
     extra = {"retryOnFail": True, "maxTries": 3, "waitBetweenTries": 5000} if retry else {}
     extra.update(more)
     return wf.add(name, "n8n-nodes-base.httpRequest", 4.2, p, pos, **extra)
@@ -354,6 +361,20 @@ def build02(label, fname, chans, playlists=None):
              json_body="={{ JSON.stringify({ snippet: { playlistId: (" + json.dumps(playlists) +
                        ")[$('Pick approved rows').item.json.format] || '" + playlists.get("long", "") +
                        "', resourceId: { kind: 'youtube#video', videoId: $('YouTube: upload').item.json.uploadId } } }) }}")
+    # the exact script as a YouTube caption track (CC); the producer publishes it next to the video
+    http(w, "Download captions", [1760, 760], "GET",
+         "={{ $('Pick approved rows').item.json.video_url.replace(/\\.mp4$/, '.srt') }}",
+         retry=False, onError="continueRegularOutput", text_response=True)
+    http(w, "YouTube: add captions", [1980, 760], "POST",
+         "https://www.googleapis.com/upload/youtube/v3/captions",
+         query=[("part", "snippet"), ("uploadType", "multipart")], cred="youTubeOAuth2Api",
+         retry=False, onError="continueRegularOutput",
+         raw_body=("multipart/related; boundary=ytopscaptions",
+                   "={{ '--ytopscaptions\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n' + "
+                   "JSON.stringify({ snippet: { videoId: $('YouTube: upload').item.json.uploadId, "
+                   "language: $('Pick approved rows').item.json.language || 'en', name: 'English', isDraft: false } }) + "
+                   "'\\r\\n--ytopscaptions\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n' + "
+                   "String($json.data || '') + '\\r\\n--ytopscaptions--' }}"))
     if_node(w, "Short and Instagram set up?", "={{ $('Pick approved rows').item.json.format === 'short' && !!$env.IG_USER_ID && $env.IG_USER_ID !== '0' }}", "true", None, [1760, 560], typ="boolean")
     code(w, "Instagram caption", r"""
     const r = $('Pick approved rows').item.json;
@@ -385,7 +406,8 @@ def build02(label, fname, chans, playlists=None):
     w.link("Read board", "Pick approved rows")
     w.chain("Pick approved rows", "Download video", "YouTube: upload", "YouTube: set kids + AI flags",
             "Download thumbnail", "YouTube: set thumbnail",
-            *(["YouTube: add to playlist"] if playlists else []), "Short and Instagram set up?")
+            *(["YouTube: add to playlist"] if playlists else []), "Download captions",
+            "YouTube: add captions", "Short and Instagram set up?")
     w.link("Short and Instagram set up?", "Instagram caption", 0)
     w.link("Short and Instagram set up?", "Mark published", 1)
     w.chain("Instagram caption", "Instagram: create Reel", "Wait 90 sec", "Instagram: publish Reel",

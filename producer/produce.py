@@ -472,6 +472,15 @@ def pick_music(channel):
     return tracks[int(time.time()) % len(tracks)] if tracks else None
 
 
+# Burned-in captions: "short" (default) = only on Shorts, where parents scroll muted; "all"; "none".
+# Every video also gets the exact script as a separate YouTube caption track (CC), uploaded by n8n.
+BURN_CAPTIONS = os.environ.get("BURN_CAPTIONS", "short").strip().lower()
+
+
+def burn_captions_for(fmt):
+    return BURN_CAPTIONS == "all" or (BURN_CAPTIONS == "short" and fmt == "short")
+
+
 def assemble(parts, voice, srt, music, w, h, dest):
     listing = dest.with_suffix(".txt")
     listing.write_text("".join(f"file '{p.resolve()}'\n" for p in parts))
@@ -479,9 +488,10 @@ def assemble(parts, voice, srt, music, w, h, dest):
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
          "-c", "copy", str(joined)])
 
-    font_size = 16 if w > h else 12
+    # small, low and clear of the picture's centre; on Shorts it sits just above YouTube's title and buttons
+    font_size, margin = (12, 18) if w > h else (9, 56)
     style = (f"FontName=Noto Sans,FontSize={font_size},PrimaryColour=&H00FFFFFF,"
-             f"OutlineColour=&H00000000,BorderStyle=1,Outline=2,Alignment=2,MarginV=60")
+             f"OutlineColour=&H00000000,BorderStyle=1,Outline=1.5,Alignment=2,MarginV={margin}")
     vf = f"subtitles={srt}:force_style='{style}'" if srt else "null"
     cmd = ["ffmpeg", "-y", "-i", str(joined), "-i", str(voice)]
     if music:
@@ -664,7 +674,12 @@ def produce(row, skip_ai=False):
 
     safe = rid.replace("_", "-")  # underscores break Telegram links
     final = OUT_DIR / f"{safe}.mp4"
-    assemble(parts, voice, srt, pick_music(row.get("channel", "default")), w, h, final)
+    captions_file = None
+    if srt and Path(srt).exists():  # the exact script, uploaded to YouTube as a caption track
+        captions_file = OUT_DIR / f"{safe}.srt"
+        shutil.copyfile(srt, captions_file)
+    assemble(parts, voice, srt if burn_captions_for(fmt) else None,
+             pick_music(row.get("channel", "default")), w, h, final)
 
     thumb = make_thumbnail(row, safe, style, work)
 
@@ -674,6 +689,8 @@ def produce(row, skip_ai=False):
         "thumbnail_url": f"{PUBLIC_BASE_URL}/files/{thumb.name}" if thumb and thumb.exists() else "",
         "video_path": str(final),
         "thumbnail_path": str(thumb) if thumb and thumb.exists() else "",
+        "captions_url": f"{PUBLIC_BASE_URL}/files/{captions_file.name}" if captions_file else "",
+        "burned_captions": bool(srt) and burn_captions_for(fmt),
         "duration_sec": round(media_duration(final), 1),
         "motion_shots": motion_used,
         "timing": "scene-locked" if locked else "even split",
