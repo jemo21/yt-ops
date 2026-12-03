@@ -5,6 +5,7 @@ GET  /jobs/{id} -> {"status": "running" | "done" | "error", "result": {...}, "er
 GET  /health    -> {"ok": true}
 Finished files are served by Caddy at https://<your-domain>/files/<name>.
 """
+import re
 import os
 import threading
 import traceback
@@ -54,7 +55,8 @@ def worker(job_id, row):
             JOBS[job_id] = {"status": "done", "result": produce(row)}
         except Exception as e:
             traceback.print_exc()
-            JOBS[job_id] = {"status": "error", "error": str(e)[:500], "row_id": row.get("id")}
+            msg = re.sub(r"(key=|token=|api[_-]?key=)[^&\s\"']+", r"\1***", str(e))  # never leak secrets
+            JOBS[job_id] = {"status": "error", "error": msg[:500], "row_id": row.get("id")}
 
 
 @app.get("/health")

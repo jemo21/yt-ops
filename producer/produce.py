@@ -144,7 +144,10 @@ def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=(), size=None):
     body = {"contents": [{"parts": parts + [{"text": prompt}]}],
             "generationConfig": {"responseModalities": ["IMAGE"],
                                  "imageConfig": {"aspectRatio": aspect, **({"imageSize": size} if size else {})}}}
-    r = requests.post(url, params={"key": GEMINI_KEY}, json=body, timeout=180)
+    # key in a header, never in the URL: error messages quote the URL and travel to the board and Telegram
+    r = requests.post(url, headers={"x-goog-api-key": GEMINI_KEY}, json=body, timeout=180)
+    if r.status_code == 402:
+        raise RuntimeError("Gemini billing: 402 Payment Required (top up or fix billing in Google AI Studio)")
     r.raise_for_status()
     for part in r.json()["candidates"][0]["content"]["parts"]:
         data = part.get("inlineData") or part.get("inline_data")
@@ -488,10 +491,11 @@ def assemble(parts, voice, srt, music, w, h, dest):
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
          "-c", "copy", str(joined)])
 
-    # small, low and clear of the picture's centre; on Shorts it sits just above YouTube's title and buttons
-    font_size, margin = (12, 18) if w > h else (9, 56)
+    # small and out of the way: bottom edge on wide videos; top of the frame on Shorts, where the
+    # characters stand in the lower half and YouTube's title and buttons cover the bottom
+    font_size, margin, align = (12, 18, 2) if w > h else (9, 34, 8)
     style = (f"FontName=Noto Sans,FontSize={font_size},PrimaryColour=&H00FFFFFF,"
-             f"OutlineColour=&H00000000,BorderStyle=1,Outline=1.5,Alignment=2,MarginV={margin}")
+             f"OutlineColour=&H00000000,BorderStyle=1,Outline=1.5,Alignment={align},MarginV={margin}")
     vf = f"subtitles={srt}:force_style='{style}'" if srt else "null"
     cmd = ["ffmpeg", "-y", "-i", str(joined), "-i", str(voice)]
     if music:
