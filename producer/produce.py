@@ -484,6 +484,40 @@ def burn_captions_for(fmt):
     return BURN_CAPTIONS == "all" or (BURN_CAPTIONS == "short" and fmt == "short")
 
 
+def srt_to_ass(srt, w, h):
+    """Captions laid out in real pixels of this video. An SRT is drawn on a hidden 384x288 canvas that
+    libass fits inside the frame, which pushes 'top' and 'bottom' text towards the middle of a tall Short."""
+    if w > h:   # wide: small line at the bottom edge
+        size, align, margin = round(h * 0.040), 2, round(h * 0.045)
+    else:       # Short: top of the frame, below YouTube's top icons; characters stand in the lower half
+        size, align, margin = round(w * 0.042), 8, round(h * 0.085)
+    head = ("[Script Info]\nScriptType: v4.00+\n"
+            f"PlayResX: {w}\nPlayResY: {h}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n"
+            "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+            "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, "
+            "Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+            f"Style: Default,Noto Sans,{size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,"
+            f"{max(2, size // 14)},0,{align},{round(w * 0.08)},{round(w * 0.08)},{margin},1\n\n"
+            "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+
+    def t(stamp):  # 00:01:02,345 -> 0:01:02.34
+        hh, mm, rest = stamp.strip().split(":")
+        sec, ms = rest.split(",")
+        return f"{int(hh)}:{mm}:{sec}.{ms[:2]}"
+
+    lines = []
+    for block in Path(srt).read_text(encoding="utf-8").strip().split("\n\n"):
+        rows = block.splitlines()
+        if len(rows) < 3 or "-->" not in rows[1]:
+            continue
+        start, end = rows[1].split("-->")
+        text = "\\N".join(r.strip() for r in rows[2:]).replace("{", "(").replace("}", ")")
+        lines.append(f"Dialogue: 0,{t(start)},{t(end)},Default,,0,0,0,,{text}")
+    out = Path(srt).with_suffix(f".{w}x{h}.ass")
+    out.write_text(head + "\n".join(lines) + "\n", encoding="utf-8")
+    return out
+
+
 def assemble(parts, voice, srt, music, w, h, dest):
     listing = dest.with_suffix(".txt")
     listing.write_text("".join(f"file '{p.resolve()}'\n" for p in parts))
@@ -491,12 +525,7 @@ def assemble(parts, voice, srt, music, w, h, dest):
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
          "-c", "copy", str(joined)])
 
-    # small and out of the way: bottom edge on wide videos; top of the frame on Shorts, where the
-    # characters stand in the lower half and YouTube's title and buttons cover the bottom
-    font_size, margin, align = (12, 18, 2) if w > h else (9, 34, 8)
-    style = (f"FontName=Noto Sans,FontSize={font_size},PrimaryColour=&H00FFFFFF,"
-             f"OutlineColour=&H00000000,BorderStyle=1,Outline=1.5,Alignment={align},MarginV={margin}")
-    vf = f"subtitles={srt}:force_style='{style}'" if srt else "null"
+    vf = f"subtitles={srt_to_ass(srt, w, h)}" if srt else "null"
     cmd = ["ffmpeg", "-y", "-i", str(joined), "-i", str(voice)]
     if music:
         cmd += ["-stream_loop", "-1", "-i", str(music),
