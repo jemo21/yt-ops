@@ -71,6 +71,13 @@ def lint(scenes, fmt="long"):
         for name in cast_of(sc):
             if name not in CAST:
                 problems.append(f"scene {i}: unknown cast member {name!r}")
+        if "cast" in sc:  # a character named in the shot but not cast is left out of the picture
+            cast = cast_of(sc)
+            for name in CAST + list(ALIASES):
+                full = ALIASES.get(name, name)
+                if re.search(rf"\b{name}\b", shot) and full not in cast:
+                    problems.append(f"scene {i}: shot mentions {full} but cast does not list them")
+                    break
         animals = set(re.findall(ANIMAL_WORDS, shot.lower()))
         listed = " ".join(sc.get("extras", [])).lower()
         stray = [a for a in animals if a not in listed]
