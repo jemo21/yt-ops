@@ -605,6 +605,11 @@ def produce(row, skip_ai=False):
     """Produce one video. Returns dict with public URLs and local paths."""
     QA_STATS.clear(); QA_STATS.update(checked=0, skipped=0, failed_existing=0, enabled=bool(director.QA and director.ANTHROPIC_KEY))
     rid = str(row["id"])
+    # "keep pictures" in the board notes: rebuild the video from the approved pictures, clips and voice
+    # only (no drawing, no re-review) - for fixes such as captions that must not change approved art
+    if "keep pictures" in str(row.get("notes", "")).lower():
+        skip_ai = True
+        log(f"row {rid}: keep-pictures rebuild, approved art reused as-is")
     fmt = row.get("format", "long")
     lang = row.get("language", "en")
     w, h, aspect = SIZES[fmt]
@@ -707,6 +712,10 @@ def produce(row, skip_ai=False):
 
     safe = rid.replace("_", "-")  # underscores break Telegram links
     final = OUT_DIR / f"{safe}.mp4"
+    if final.exists():  # never overwrite a reviewed video without a copy
+        backup = OUT_DIR / "backup"
+        backup.mkdir(exist_ok=True)
+        shutil.copy2(final, backup / f"{safe}-{int(final.stat().st_mtime)}.mp4")
     captions_file = None
     if srt and Path(srt).exists():  # the exact script, uploaded to YouTube as a caption track
         captions_file = OUT_DIR / f"{safe}.srt"
