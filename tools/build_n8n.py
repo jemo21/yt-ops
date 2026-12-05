@@ -258,7 +258,7 @@ $input.all().forEach((item, k) => {
     description: t.description, tags: t.tags, script: compile ? '' : t.says.join(' '),
     scene_prompts: JSON.stringify(scenes), thumbnail_prompt: src.thumbnail_prompt, thumbnail_text: t.thumbnail_text,
     made_for_kids: true, synthetic: false, job_id: '', video_url: '', thumbnail_url: '', youtube_id: '',
-    instagram_id: '', published: '', views_48h: '', notes } });
+    instagram_id: '', published: '', views_48h: '', notes, publish_at: '' } });
 });
 return out;
 """, [x + 440, y])
@@ -352,7 +352,7 @@ for (const item of $input.all()) {
       scene_prompts: JSON.stringify(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,
       thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,
       synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',
-      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: 'written by n8n'
+      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: 'written by n8n', publish_at: ''
     }});
   }
 }
@@ -503,7 +503,7 @@ def build_publish(code_):
           [880, 560])  # no retry: a failed-looking upload can still land, and a retry would duplicate it
     http(w, "YouTube: set kids + AI flags", [1100, 560], "PUT", "https://www.googleapis.com/youtube/v3/videos",
          query=[("part", "status")], cred="youTubeOAuth2Api", onError="continueRegularOutput",
-         json_body="={{ JSON.stringify({ id: $('YouTube: upload').item.json.uploadId, status: { privacyStatus: $env.PUBLISH_MODE === 'public' ? 'public' : 'private', selfDeclaredMadeForKids: String($('Pick approved rows').item.json.made_for_kids).toLowerCase() === 'true', containsSyntheticMedia: String($('Pick approved rows').item.json.synthetic).toLowerCase() === 'true' } }) }}")
+         json_body="={{ JSON.stringify({ id: $('YouTube: upload').item.json.uploadId, status: { privacyStatus: $env.PUBLISH_MODE === 'public' && !(Date.parse($('Pick approved rows').item.json.publish_at) > Date.now()) ? 'public' : 'private', ...(Date.parse($('Pick approved rows').item.json.publish_at) > Date.now() + 10 * 60e3 ? { publishAt: new Date(Date.parse($('Pick approved rows').item.json.publish_at)).toISOString() } : {}), selfDeclaredMadeForKids: String($('Pick approved rows').item.json.made_for_kids).toLowerCase() === 'true', containsSyntheticMedia: String($('Pick approved rows').item.json.synthetic).toLowerCase() === 'true' } }) }}")
     http(w, "Download thumbnail", [1320, 560], "GET", "={{ $('Pick approved rows').item.json.thumbnail_url }}",
          file_response=True, onError="continueRegularOutput")
     http(w, "YouTube: set thumbnail", [1540, 560], "POST", "https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
@@ -546,7 +546,8 @@ def build_publish(code_):
     code(w, "Mark published", r"""
     const r = $('Pick approved rows').item.json;
     return { json: { id: r.id, status: 'Published', youtube_id: $('YouTube: upload').item.json.uploadId,
-      published: new Date().toISOString().slice(0, 16), notes: $env.PUBLISH_MODE === 'public' ? 'live' : 'uploaded private (schedule it in Studio)' } };
+      published: new Date().toISOString().slice(0, 16), notes: Date.parse(r.publish_at) > Date.now() + 10 * 60e3 ? 'scheduled for ' + r.publish_at
+           : $env.PUBLISH_MODE === 'public' ? 'live' : 'uploaded private (schedule it in Studio, or set publish_at)' } };
     """, [2860, 600], each=True)
     sheets_update_tab(w, "Board: published", code_, [3080, 600])
     telegram(w, "Published alert", "={{ '[" + code_ + "] ✅ Uploaded ' + $json.id + ': https://youtu.be/' + $json.youtube_id }}", [3300, 600])
