@@ -77,7 +77,7 @@ def health():
     busy = any(j.get("status") in ("queued", "running")
                or (not j.get("fetched") and now - j.get("finished", 0) < 1800)
                for j in JOBS.values())
-    return {"ok": True, "busy": busy, "features": ["twins", "voice-samples", "review-cache"]}  # features: lets n8n/Claude check the deployed code
+    return {"ok": True, "busy": busy, "features": ["twins", "voice-samples", "review-cache", "hindi-lint"]}  # features: lets n8n/Claude check the deployed code
 
 
 @app.get("/clips")

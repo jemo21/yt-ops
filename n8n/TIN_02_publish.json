@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "983a3b3a-cec6-49df-ae52-83f7b4498e02",
+      "id": "33f41ac3-eccb-4bca-a5c6-3326e8049cac",
       "name": "Every 2 hours",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -37,7 +37,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "5bbaf093-8ba2-43db-b6b3-3e23ebcd37e6",
+      "id": "2218c73a-fc38-4618-ac8e-f04e793686cc",
       "name": "Read TIN",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -57,7 +57,7 @@
       "parameters": {
         "jsCode": "\n    const own = $('Read TIN').all().map(i => i.json);\n    const src = [];\n    const done = s => ['Review', 'Approved', 'Published'].includes(s);\n    const ready = new Set(src.filter(r => done(r.status)).map(r => r.id));\n    const ownDone = new Set(own.filter(r => ['Approved', 'Published'].includes(r.status)).map(r => r.id));\n    const rows = own.filter(r => r.status === 'Scripted').filter(r => {\n      const m = String(r.notes || '').match(/pictures from ([\\w\\-]+)/);\n      if (m) return ready.has(m[1]);\n      let sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}\n      if (sp.length && sp.every(s => s.compile)) return sp.every(s => ownDone.has(s.compile)); // a compilation waits for its episodes\n      return true;\n    });\n    return rows.slice(0, 1).map(r => ({ json: { ...r, tab: 'TIN' } }));\n    "
       },
-      "id": "0e4d8f87-6c05-4397-abe9-014640b12c97",
+      "id": "237dda0c-0c63-45ed-8bf3-cc3aa03c22cc",
       "name": "Pick a scripted row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -79,7 +79,7 @@
           "waitForSubWorkflow": false
         }
       },
-      "id": "854a7d2d-cf2c-4ea8-be9e-3cb9b59d4330",
+      "id": "b0d1ed7a-aa53-4a2d-b829-aab8ac3ee935",
       "name": "Render & approve",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -92,7 +92,7 @@
       "parameters": {
         "jsCode": "\n    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Approved' && !r.youtube_id); // never upload twice\n    return rows.slice(0, 4).map(r => ({ json: r }));\n    "
       },
-      "id": "47ed9714-e0bc-4172-bc29-6a1087a377d2",
+      "id": "02400440-dc76-49fc-81f3-64d8710a17fe",
       "name": "Pick approved rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -113,7 +113,7 @@
           }
         }
       },
-      "id": "f901ba8d-c771-49c2-8396-6fc186b8bc09",
+      "id": "bc65c68f-88f3-4959-8bfb-e5ab1c6ebfa1",
       "name": "Download video",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -142,7 +142,7 @@
           "notifySubscribers": true
         }
       },
-      "id": "6e082ae1-6e36-4001-a566-504acb993303",
+      "id": "f87782a2-bd52-4d22-aed1-a149a57db319",
       "name": "YouTube: upload",
       "type": "n8n-nodes-base.youTube",
       "typeVersion": 1,
@@ -177,7 +177,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ id: $('YouTube: upload').item.json.uploadId, status: { privacyStatus: $env.PUBLISH_MODE === 'public' && !(Date.parse($('Pick approved rows').item.json.publish_at) > Date.now()) ? 'public' : 'private', ...(Date.parse($('Pick approved rows').item.json.publish_at) > Date.now() + 10 * 60e3 ? { publishAt: new Date(Date.parse($('Pick approved rows').item.json.publish_at)).toISOString() } : {}), selfDeclaredMadeForKids: String($('Pick approved rows').item.json.made_for_kids).toLowerCase() === 'true', containsSyntheticMedia: String($('Pick approved rows').item.json.synthetic).toLowerCase() === 'true' } }) }}"
       },
-      "id": "4f858301-b775-474f-97e3-2ee21061f38f",
+      "id": "7337425d-1954-4c51-823d-06279689a077",
       "name": "YouTube: set kids + AI flags",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -208,7 +208,7 @@
           }
         }
       },
-      "id": "576d9842-50a3-4a9e-a978-8db5731faa16",
+      "id": "57ecb3b2-894f-4090-816c-7e4d69aceb34",
       "name": "Download thumbnail",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -241,7 +241,7 @@
         "contentType": "binaryData",
         "inputDataFieldName": "data"
       },
-      "id": "579d9c0b-a247-4481-8c1b-56f57e695b2b",
+      "id": "1cf5089c-1127-482e-89d2-fef396ecf81b",
       "name": "YouTube: set thumbnail",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -273,7 +273,7 @@
           }
         }
       },
-      "id": "bac35616-5f1e-4cc8-a032-f842da6c356d",
+      "id": "3d16972e-f670-44e8-a10f-19a4313eabf6",
       "name": "Download captions",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -308,7 +308,7 @@
         "rawContentType": "multipart/related; boundary=ytopscaptions",
         "body": "={{ '--ytopscaptions\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n' + JSON.stringify({ snippet: { videoId: $('YouTube: upload').item.json.uploadId, language: $('Pick approved rows').item.json.language || 'en', name: 'English', isDraft: false } }) + '\\r\\n--ytopscaptions\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n' + String($json.data || '') + '\\r\\n--ytopscaptions--' }}"
       },
-      "id": "0ebf7d75-a34a-4eee-b5a6-be682fdbfac4",
+      "id": "05068454-da98-4c4f-852b-dae8ed4aa33b",
       "name": "YouTube: add captions",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -334,7 +334,7 @@
           },
           "conditions": [
             {
-              "id": "6549d9e1-68be-4253-a0c0-7766ab7e324d",
+              "id": "17a49b36-09ce-4e56-8a7a-8bde3a27de48",
               "leftValue": "={{ $('Pick approved rows').item.json.format === 'short' && !!$env.IG_USER_ID && $env.IG_USER_ID !== '0' }}",
               "operator": {
                 "type": "boolean",
@@ -347,7 +347,7 @@
         },
         "options": {}
       },
-      "id": "bab04505-afed-4864-aa06-e604c5ed0eb1",
+      "id": "cdafcfce-f5fa-48f8-855d-dddf58aaff66",
       "name": "Short and Instagram set up?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -361,7 +361,7 @@
         "jsCode": "\n    const r = $('Pick approved rows').item.json;\n    const kids = String(r.made_for_kids).toLowerCase() === 'true';\n    const caption = kids\n      ? `Tonight's bedtime story for your little one 🌙 ${r.title}\\nFull episode on our YouTube channel.`\n      : `${r.title}\\n${r.description}`;\n    return { json: { video_url: r.video_url, caption } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "b5bea961-4b04-4114-b373-4fac522cf406",
+      "id": "80e2cfe6-514f-4a71-8247-7b3139634ac8",
       "name": "Instagram caption",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -399,7 +399,7 @@
           ]
         }
       },
-      "id": "5cf6fbec-a8bf-4ece-b00c-dd94cd8442e2",
+      "id": "d3bf24e8-7922-4948-828b-9b402b1abee3",
       "name": "Instagram: create Reel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -417,7 +417,7 @@
         "amount": 90,
         "unit": "seconds"
       },
-      "id": "2c98a3cc-99a7-4e14-95dc-f5e77cdf9842",
+      "id": "bb1762ab-a4cf-4467-9fc7-ee3860f696a4",
       "name": "Wait 90 sec",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -425,7 +425,7 @@
         2420,
         -620
       ],
-      "webhookId": "fc399ef9-cd58-482e-a314-d8b8e21342b6"
+      "webhookId": "66c1a97c-ee37-4180-8b34-80cfe675af96"
     },
     {
       "parameters": {
@@ -444,7 +444,7 @@
           ]
         }
       },
-      "id": "ba0aa459-d6ee-4252-9bd7-36cecc98b741",
+      "id": "c286290b-5c54-47c9-a3dc-f70c861bc2f0",
       "name": "Instagram: publish Reel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -462,7 +462,7 @@
         "jsCode": "\n    const r = $('Pick approved rows').item.json;\n    return { json: { id: r.id, status: 'Published', youtube_id: $('YouTube: upload').item.json.uploadId,\n      published: new Date().toISOString().slice(0, 16), notes: Date.parse(r.publish_at) > Date.now() + 10 * 60e3 ? 'scheduled for ' + r.publish_at\n           : $env.PUBLISH_MODE === 'public' ? 'live' : 'uploaded private (schedule it in Studio, or set publish_at)' } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "2bb1b4e2-9094-4ac5-9164-a22a462d51ae",
+      "id": "09e8e238-ff03-49f6-84d2-6e0c946b8d44",
       "name": "Mark published",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -494,7 +494,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "3f84c849-455f-41f7-9232-d8c99d6f0fbb",
+      "id": "d9f940ec-d316-4abc-885b-2502824bf8ba",
       "name": "Board: published",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -518,7 +518,7 @@
           "parse_mode": "HTML"
         }
       },
-      "id": "b99b2480-edb2-4921-b934-15c6c1e490a9",
+      "id": "63d88e08-2764-4ba2-bfd7-27f4a4c53f1e",
       "name": "Published alert",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,

@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "1f1665b2-1548-418c-9021-fd786417f536",
+      "id": "f629e5b4-9a02-4254-8784-b4f06459e760",
       "name": "Every hour",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -37,7 +37,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "d6618fc4-51b7-418e-b940-58d88958577c",
+      "id": "1a320319-9ce3-42e0-8d57-66b3c7619510",
       "name": "Read GAD",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -70,7 +70,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "a6627bfe-a756-4c5e-9b8b-3d124e0295d9",
+      "id": "5ca45ecd-792a-4c0f-9dc8-2ac580ff3e86",
       "name": "Read GAF",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -91,7 +91,7 @@
       "parameters": {
         "jsCode": "\nconst srcRows = Object.fromEntries($('Read GAF').all().map(i => [i.json.id, i.json]));\nconst pairs = [];\nfor (const r of $('Read GAD').all().map(i => i.json)) {\n  const m = String(r.notes || '').match(/(?:pictures from|twin of) ([\\w\\-]+)/);\n  const o = m && srcRows[m[1]];\n  if (r.youtube_id && o && o.youtube_id) pairs.push({ id: r.id, twin: r.youtube_id, original: o.youtube_id });\n}\nreturn pairs.length ? [{ json: { pairs, originals: pairs.map(p => p.original).join(','), twins: pairs.map(p => p.twin).join(',') } }] : [];\n"
       },
-      "id": "082e1752-f7ce-420f-8326-7255268eca93",
+      "id": "babd0706-8cb7-460f-929c-b832896593fb",
       "name": "Pairs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -121,7 +121,7 @@
           ]
         }
       },
-      "id": "f46a51ff-9d23-4faf-8629-0eef8251dcc3",
+      "id": "0fe74e48-b3fa-498f-8c1c-772e246f32a9",
       "name": "Originals status",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -160,7 +160,7 @@
           ]
         }
       },
-      "id": "3266ec85-cb8c-41e5-9a54-f820c10b22c5",
+      "id": "25b33a2c-32a7-4083-b9e3-c730ffdef413",
       "name": "Twins status",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -182,7 +182,7 @@
       "parameters": {
         "jsCode": "\nconst st = list => Object.fromEntries((list.items || []).map(v => [v.id, v.status]));\nconst orig = st($('Originals status').first().json), twin = st($json);\nconst out = [];\nfor (const p of $('Pairs').first().json.pairs) {\n  const o = orig[p.original], t = twin[p.twin];\n  if (!o || !t || t.privacyStatus === 'public') continue;\n  const base = { privacyStatus: 'private', selfDeclaredMadeForKids: true, containsSyntheticMedia: false };\n  if (o.privacyStatus === 'public') out.push({ json: { id: p.id, video: p.twin, status: { ...base, privacyStatus: 'public' }, why: 'original is live, twin published now' } });\n  else if (o.publishAt && o.publishAt !== t.publishAt && Date.parse(o.publishAt) > Date.now() + 5 * 60e3)\n    out.push({ json: { id: p.id, video: p.twin, status: { ...base, publishAt: o.publishAt }, why: 'scheduled for ' + o.publishAt + ' like the original' } });\n}\nreturn out;\n"
       },
-      "id": "ad67adf4-b529-4ea8-a5ee-87b2c8b43d0f",
+      "id": "f209576a-d7a7-4e37-a5a7-07e5c241fecf",
       "name": "What to change",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -211,7 +211,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ id: $json.video, status: $json.status }) }}"
       },
-      "id": "7c61507e-8f36-4703-88b7-e23dd0e16497",
+      "id": "d6e26745-4ab3-498f-b811-9a8729409fbf",
       "name": "Set twin status",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -239,7 +239,7 @@
           "parse_mode": "HTML"
         }
       },
-      "id": "797f2030-b222-4e52-997c-385b977b0ec4",
+      "id": "eb257006-2979-4598-ace1-29cfbd85114e",
       "name": "Tell me",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,

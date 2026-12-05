@@ -6,7 +6,7 @@ Write the Hindi version:
 - Hindi: simple Hindustani that Hindi and Urdu speaking families both understand. Avoid heavy Sanskrit and heavy Persian words.
 - Voice: warm and calm, like a grandmother telling a bedtime story. Keep the same story, events, jokes and lesson.
 - Names: Gullu = गुल्लू, Jugnu = जुगनू, Granny Tortoise = दादी कछुआ (or just दादी).
-- Never add, drop, merge or split lines. "says" must have exactly as many lines as the English, in the same order. Each Hindi line describes what the same picture shows. Keep each one about as long as the English line, so the pictures keep their timing.
+- Never add, drop, merge or split lines. "says" must have exactly as many lines as the English, in the same order. Each Hindi line describes what the same picture shows. Keep each one about as long as the English line, so the pictures keep their timing. Never more than 75 words in one line.
 - Every line is in Devanagari. Write numbers as words. No English words unless a child would say them (टॉफ़ी is fine).
 - A Short ends with a line meaning "the full story is on our channel".
 - title: "<Hindi title in Devanagari> <the same emoji> | Hindi Kahaniya | <the English title's story part>". Keep it under 95 characters.

@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {},
-      "id": "2101895d-e109-4f4c-99b6-f1d973f9ff8d",
+      "id": "66d728ba-409a-40aa-a885-1b1f163f8625",
       "name": "Start",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -28,7 +28,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "ef37a114-f790-427d-ba43-95f44b3b49b4",
+      "id": "48d8df89-ed2d-4b0b-abee-f63ea091a3d4",
       "name": "Read GAF",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -61,7 +61,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "727f2110-605a-49fb-a269-22df51613c1d",
+      "id": "f0fcfea2-89c0-4da5-a763-87688f577578",
       "name": "Read GAD",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -82,7 +82,7 @@
       "parameters": {
         "jsCode": "\nconst have = new Set($('Read GAD').all().map(i => String(i.json.notes || '').match(/(?:pictures from|twin of) ([\\w\\-]+)/)).filter(Boolean).map(m => m[1]));\nconst rows = $('Read GAF').all().map(i => i.json)\n  .filter(r => r.youtube_id && ['Approved', 'Published'].includes(r.status) && !have.has(r.id));\nconst isCompile = r => { try { return JSON.parse(r.scene_prompts).every(s => s.compile); } catch (e) { return false; } };\nreturn [...rows.filter(r => !isCompile(r)), ...rows.filter(isCompile)].map(r => ({ json: r }));  // episodes first\n"
       },
-      "id": "f5fe2ec3-22fc-4f2f-8f61-fdcac8f2d28f",
+      "id": "c6be80c4-94fc-4bb7-8ec6-7b8b0b434fa9",
       "name": "Originals without a twin",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -111,7 +111,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "6778fea5-ba7d-4a86-b9de-83a91d41d304",
+      "id": "9e941e6a-2344-4f24-8431-791df8e3119c",
       "name": "Add to GAD",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -131,7 +131,7 @@
         "jsCode": "\nconst r = $json;\nlet sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}\nconst compile = sp.length && sp.every(s => s.compile);\nreturn { json: { src: r, compile, user: JSON.stringify({ format: r.format, title: r.title, description: r.description,\n  tags: r.tags, thumbnail_text: r.thumbnail_text, says: compile ? [] : sp.map(s => s.say || '') }) } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "68fe4a6f-02a0-4dd0-b5fb-2ac28c3755e1",
+      "id": "aa26963b-999c-4e67-9d0c-49d95906d8f0",
       "name": "Twin jobs GAD",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -160,9 +160,9 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: [{ type: 'text', cache_control: { type: 'ephemeral' }, text: \"You turn one finished \\\"Gullu & Friends\\\" (English) kids video into its \\\"Gullu Aur Dost\\\" (Hindi) twin. The twin uses exactly the same pictures, so you only rewrite the words.\\n\\nYou receive the English video as JSON: format, title, description, tags, thumbnail_text and the list of scene \\\"say\\\" lines in order.\\n\\nWrite the Hindi version:\\n- Hindi: simple Hindustani that Hindi and Urdu speaking families both understand. Avoid heavy Sanskrit and heavy Persian words.\\n- Voice: warm and calm, like a grandmother telling a bedtime story. Keep the same story, events, jokes and lesson.\\n- Names: Gullu = \\u0917\\u0941\\u0932\\u094d\\u0932\\u0942, Jugnu = \\u091c\\u0941\\u0917\\u0928\\u0942, Granny Tortoise = \\u0926\\u093e\\u0926\\u0940 \\u0915\\u091b\\u0941\\u0906 (or just \\u0926\\u093e\\u0926\\u0940).\\n- Never add, drop, merge or split lines. \\\"says\\\" must have exactly as many lines as the English, in the same order. Each Hindi line describes what the same picture shows. Keep each one about as long as the English line, so the pictures keep their timing.\\n- Every line is in Devanagari. Write numbers as words. No English words unless a child would say them (\\u091f\\u0949\\u092b\\u093c\\u0940 is fine).\\n- A Short ends with a line meaning \\\"the full story is on our channel\\\".\\n- title: \\\"<Hindi title in Devanagari> <the same emoji> | Hindi Kahaniya | <the English title's story part>\\\". Keep it under 95 characters.\\n  - Example: \\\"\\u0917\\u0941\\u0932\\u094d\\u0932\\u0942 \\u0914\\u0930 \\u0906\\u0916\\u093c\\u093f\\u0930\\u0940 \\u0906\\u092e \\ud83e\\udd6d | Hindi Kahaniya | Gullu and the Last Mango\\\"\\n- description: the same order as the English, written in simple Hindi (Devanagari).\\n  - Shorts: open with a line that this Short is from the full story.\\n  - End with \\\"\\u25b6\\ufe0f \\u0914\\u0930 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902: https://www.youtube.com/@GulluAurDost\\\", then \\\"\\ud83c\\uddec\\ud83c\\udde7 English: https://www.youtube.com/@GulluFriends\\\", then #hindikahaniya #bacchonkikahaniya #moralstoriesinhindi.\\n  - Keep any timestamps exactly as they are.\\n- tags: comma-separated, under 450 characters. Mix Hindi and Roman search phrases: \\u092c\\u091a\\u094d\\u091a\\u094b\\u0902 \\u0915\\u0940 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902, \\u0928\\u0948\\u0924\\u093f\\u0915 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902, hindi kahaniya, moral stories in hindi, bedtime stories in hindi, hindi cartoon story, gullu aur dost. Add 3 to 5 phrases about this story's subject.\\n- thumbnail_text: 2 to 4 words of Roman-letter Hindi, never Devanagari, with the same idea as the English (for example \\\"Aakhri Aam\\\").\\n\\nAnswer with only this JSON, no other text:\\n{\\\"title\\\": \\\"...\\\", \\\"description\\\": \\\"...\\\", \\\"tags\\\": \\\"...\\\", \\\"thumbnail_text\\\": \\\"...\\\", \\\"says\\\": [\\\"...\\\", \\\"...\\\"]}\\n\" }], messages: [{ role: 'user', content: $json.user }] }) }}"
+        "jsonBody": "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: [{ type: 'text', cache_control: { type: 'ephemeral' }, text: \"You turn one finished \\\"Gullu & Friends\\\" (English) kids video into its \\\"Gullu Aur Dost\\\" (Hindi) twin. The twin uses exactly the same pictures, so you only rewrite the words.\\n\\nYou receive the English video as JSON: format, title, description, tags, thumbnail_text and the list of scene \\\"say\\\" lines in order.\\n\\nWrite the Hindi version:\\n- Hindi: simple Hindustani that Hindi and Urdu speaking families both understand. Avoid heavy Sanskrit and heavy Persian words.\\n- Voice: warm and calm, like a grandmother telling a bedtime story. Keep the same story, events, jokes and lesson.\\n- Names: Gullu = \\u0917\\u0941\\u0932\\u094d\\u0932\\u0942, Jugnu = \\u091c\\u0941\\u0917\\u0928\\u0942, Granny Tortoise = \\u0926\\u093e\\u0926\\u0940 \\u0915\\u091b\\u0941\\u0906 (or just \\u0926\\u093e\\u0926\\u0940).\\n- Never add, drop, merge or split lines. \\\"says\\\" must have exactly as many lines as the English, in the same order. Each Hindi line describes what the same picture shows. Keep each one about as long as the English line, so the pictures keep their timing. Never more than 75 words in one line.\\n- Every line is in Devanagari. Write numbers as words. No English words unless a child would say them (\\u091f\\u0949\\u092b\\u093c\\u0940 is fine).\\n- A Short ends with a line meaning \\\"the full story is on our channel\\\".\\n- title: \\\"<Hindi title in Devanagari> <the same emoji> | Hindi Kahaniya | <the English title's story part>\\\". Keep it under 95 characters.\\n  - Example: \\\"\\u0917\\u0941\\u0932\\u094d\\u0932\\u0942 \\u0914\\u0930 \\u0906\\u0916\\u093c\\u093f\\u0930\\u0940 \\u0906\\u092e \\ud83e\\udd6d | Hindi Kahaniya | Gullu and the Last Mango\\\"\\n- description: the same order as the English, written in simple Hindi (Devanagari).\\n  - Shorts: open with a line that this Short is from the full story.\\n  - End with \\\"\\u25b6\\ufe0f \\u0914\\u0930 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902: https://www.youtube.com/@GulluAurDost\\\", then \\\"\\ud83c\\uddec\\ud83c\\udde7 English: https://www.youtube.com/@GulluFriends\\\", then #hindikahaniya #bacchonkikahaniya #moralstoriesinhindi.\\n  - Keep any timestamps exactly as they are.\\n- tags: comma-separated, under 450 characters. Mix Hindi and Roman search phrases: \\u092c\\u091a\\u094d\\u091a\\u094b\\u0902 \\u0915\\u0940 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902, \\u0928\\u0948\\u0924\\u093f\\u0915 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902, hindi kahaniya, moral stories in hindi, bedtime stories in hindi, hindi cartoon story, gullu aur dost. Add 3 to 5 phrases about this story's subject.\\n- thumbnail_text: 2 to 4 words of Roman-letter Hindi, never Devanagari, with the same idea as the English (for example \\\"Aakhri Aam\\\").\\n\\nAnswer with only this JSON, no other text:\\n{\\\"title\\\": \\\"...\\\", \\\"description\\\": \\\"...\\\", \\\"tags\\\": \\\"...\\\", \\\"thumbnail_text\\\": \\\"...\\\", \\\"says\\\": [\\\"...\\\", \\\"...\\\"]}\\n\" }], messages: [{ role: 'user', content: $json.user }] }) }}"
       },
-      "id": "e641b102-b900-4643-bc16-6eb2b33d816b",
+      "id": "475e0bf8-9f97-4595-9345-ed6be2f197e2",
       "name": "Claude: Hindi twin GAD",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -179,7 +179,7 @@
       "parameters": {
         "jsCode": "\n// one Hindi row per English row; a row whose lines do not match one-to-one is skipped and reported\nconst jobs = $('Twin jobs GAD').all();\nconst twinId = id => 'gad-twin-' + String(id).replace(/^(gaf|kids_en)-/, '').replace(/_/g, '-');\nconst out = [];\n$input.all().forEach((item, k) => {\n  const { src, compile } = jobs[k].json;\n  const text = (item.json.content || []).map(c => c.text || '').join('');\n  let t; try { t = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch (e) { return; }\n  const sp = JSON.parse(src.scene_prompts);\n  let scenes, notes;\n  if (compile) { scenes = sp.map(s => ({ compile: twinId(s.compile) })); notes = 'twin of ' + src.id; }\n  else {\n    if (!Array.isArray(t.says) || t.says.length !== sp.length) return;\n    scenes = sp.map((s, i) => ({ ...s, say: t.says[i] }));\n    notes = 'pictures from ' + src.id;\n  }\n  out.push({ json: { id: twinId(src.id), status: 'Scripted', created: new Date().toISOString().slice(0, 10),\n    channel: 'kids_hi', language: 'hi', format: src.format, topic: src.topic, title: t.title,\n    description: t.description, tags: t.tags, script: compile ? '' : t.says.join(' '),\n    scene_prompts: JSON.stringify(scenes), thumbnail_prompt: src.thumbnail_prompt, thumbnail_text: t.thumbnail_text,\n    made_for_kids: true, synthetic: false, job_id: '', video_url: '', thumbnail_url: '', youtube_id: '',\n    instagram_id: '', published: '', views_48h: '', notes, publish_at: '' } });\n});\nreturn out;\n"
       },
-      "id": "2e6a93d7-a25c-449b-9697-d5fc7c1ea6a9",
+      "id": "cbad9e54-7266-46fd-af95-130453924d19",
       "name": "Twin rows GAD",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,

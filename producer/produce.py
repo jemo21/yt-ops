@@ -760,6 +760,10 @@ def copy_pictures(src_id, work, count):
                   *src.glob(f"scene_{i:03}.qa-*.json")]:
             if f.exists():
                 shutil.copy2(f, work / f.name)
+        # the owner approved these pictures in the original video: count them as reviewed
+        qa = work / f"scene_{i:03}.qa-{director.QA_VERSION}.json"
+        if not qa.exists():
+            qa.write_text(json.dumps({"ok": True, "problems": [], "attempts": 0, "approved_in": src_id}))
         copied += 1
     log(f"pictures from {src_id}: {copied} scenes copied")
 
@@ -794,7 +798,7 @@ def produce(row, skip_ai=False):
     if twin:  # a translated twin: same pictures as the original, new voice
         copy_pictures(twin.group(1), work, len(scenes))
 
-    problems = director.lint(scenes, fmt)
+    problems = director.lint(scenes, fmt, language=lang)
     if problems:
         raise ValueError("script check failed: " + "; ".join(problems[:6]))
 

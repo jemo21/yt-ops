@@ -67,7 +67,7 @@ def without_scarf(sc):
     return "scarf" in text and any(w in text for w in ("not wearing", "without his", "no scarf", "lost his scarf", "bare neck"))
 
 
-def lint(scenes, fmt="long"):
+def lint(scenes, fmt="long", language="en"):
     """Problems a script must not have. Returns a list of strings (empty = fine)."""
     problems = []
     if not scenes:
@@ -81,7 +81,9 @@ def lint(scenes, fmt="long"):
             problems.append(f"scene {i}: no shot description")
         if locked and not say.strip():
             problems.append(f"scene {i}: no narration line")
-        if locked and len(say.split()) > 60:
+        # Hindi spells out small words (का, की, है, को) as their own words: the same line runs ~1.3x the count
+        limit = 80 if language in ("hi", "ur") else 60
+        if locked and len(say.split()) > limit:
             problems.append(f"scene {i}: narration too long for one picture ({len(say.split())} words); split it")
         for name in cast_of(sc):
             if name not in CAST:
