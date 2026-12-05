@@ -250,7 +250,7 @@ $input.all().forEach((item, k) => {
   if (compile) { scenes = sp.map(s => ({ compile: twinId(s.compile) })); notes = 'twin of ' + src.id; }
   else {
     if (!Array.isArray(t.says) || t.says.length !== sp.length) return;
-    scenes = sp.map((s, i) => ({ ...s, say: t.says[i] }));
+    scenes = sp.map((s, i) => ({ ...s, en: s.say, say: t.says[i] }));
     notes = 'pictures from ' + src.id;
   }
   out.push({ json: { id: twinId(src.id), status: 'Scripted', created: new Date().toISOString().slice(0, 10),

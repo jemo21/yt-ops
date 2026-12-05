@@ -294,12 +294,12 @@ GEMINI_TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Sulafat")  # warm, gentle
 LANG_NAMES = {"hi": "simple, warm Hindi (Hindustani)", "ur": "simple, warm Urdu (Hindustani)"}
 
 
-def tts_gemini(text, language, dest, previous_text=""):
+def tts_gemini(text, language, dest, previous_text="", style=None):
     """Hindi/Urdu narration with Gemini's speech model, on the same Gemini key as the pictures.
     It returns raw 24 kHz 16-bit mono PCM, which is turned into mp3 here."""
-    style = (f"Read this aloud in {LANG_NAMES.get(language, language)} like a loving grandmother telling a "
-             "bedtime story to a small child: calm, slow, soft and warm, with gentle expression. "
-             "Say exactly these words and nothing else:\n")
+    style = (style or (f"Read this aloud in {LANG_NAMES.get(language, language)} like a loving grandmother telling a "
+             "bedtime story to a small child: calm, slow, soft and warm, with gentle expression.")) + \
+        " Say exactly these words and nothing else:\n"
     body = {"contents": [{"parts": [{"text": style + text}]}],
             "generationConfig": {"responseModalities": ["AUDIO"],
                                  "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {
@@ -779,6 +779,9 @@ def produce(row, skip_ai=False):
             scenes0 = None
     if scenes0 and all(isinstance(sc, dict) and "compile" in sc for sc in scenes0):
         return compile_episodes(row)
+    if "dub of " in str(row.get("notes", "")):  # a soundtrack in another language for an existing video
+        import dub
+        return dub.make_dub(row)
     rid = str(row["id"])
     # "keep pictures" in the board notes: rebuild the video from the approved pictures, clips and voice
     # only (no drawing, no re-review) - for fixes such as captions that must not change approved art
