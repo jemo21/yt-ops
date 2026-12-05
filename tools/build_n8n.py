@@ -247,7 +247,7 @@ const channels = [
     formats: ['short', ...([3, 6].includes(tomorrow) ? ['long'] : [])] },
   { code: 'GAF', channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,
     formats: [...([2, 5].includes(tomorrow) ? ['long'] : []), ...([1, 3, 5].includes(tomorrow) ? ['short'] : [])] },
-  { code: 'GAD', channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: true, // 1 episode + 2 Shorts a week
+  { code: 'GAD', channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: """ + ("true" if CHANNELS["GAD"]["youtube"] else "false") + r""", // on once its YouTube login is connected; 1 episode + 2 Shorts a week
     formats: [...([0].includes(tomorrow) ? ['long'] : []), ...([2, 4].includes(tomorrow) ? ['short'] : [])] },
 ];
 return channels.filter(c => c.enabled && c.formats.length)
