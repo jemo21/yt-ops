@@ -101,19 +101,8 @@ def lint(scenes, fmt="long"):
     return problems
 
 
-def review(image_path, sc, style_note="", refs=()):
-    """Ask a vision model whether the picture matches the shot. Returns (ok, problems)."""
-    if not (QA and ANTHROPIC_KEY):
-        return True, []
-    cast, extras = cast_of(sc), sc.get("extras", [])
-    question = (
-        "You are the director of a children's picture-book cartoon. Check the LAST picture against the shot.\n"
-        f"Shot: {shot_of(sc)}\n"
-        f"Narration during this shot: {sc.get('say', '(none)')}\n"
-        f"Characters that must appear: {', '.join(cast) or 'none'}\n"
-        f"Other animals allowed: {', '.join(extras) or 'none'}\n"
-        f"Time of day: {sc.get('time') or 'not specified'}\n"
-        f"Must be exactly true (fail the picture if not): {'; '.join(must_of(sc)) or 'nothing extra'}\n"
+REVIEW_RULES = (
+        "You are the director of a children's picture-book cartoon. You check one picture at a time against its shot.\n"
         "Cast looks: Gullu is a small grey baby elephant with a red knitted scarf; Jugnu is a small round "
         "green firefly with striped antennae and a glowing tail; Granny Tortoise is an old tortoise with "
         "round gold glasses.\n"
@@ -144,6 +133,24 @@ def review(image_path, sc, style_note="", refs=()):
         "stars); bright moonlight or daylight when the narration says it is dark. "
         "Ignore small style differences.\n"
         'Reply with your counts in one short line, then the verdict as JSON: {"ok": true or false, "problems": ["short fix instruction", ...]}')
+
+
+def review(image_path, sc, style_note="", refs=()):
+    """Ask a vision model whether the picture matches the shot. Returns (ok, problems)."""
+    if not (QA and ANTHROPIC_KEY):
+        return True, []
+    cast, extras = cast_of(sc), sc.get("extras", [])
+    # The fixed rules go in a cached system prompt and the cast portraits in a cached prefix, so the
+    # 20-30 checks of one video pay full price for them once (Anthropic prompt caching, same answers).
+    scene = (
+        "Check the LAST picture against the shot.\n"
+        f"Shot: {shot_of(sc)}\n"
+        f"Narration during this shot: {sc.get('say', '(none)')}\n"
+        f"Characters that must appear: {', '.join(cast) or 'none'}\n"
+        f"Other animals allowed: {', '.join(extras) or 'none'}\n"
+        f"Time of day: {sc.get('time') or 'not specified'}\n"
+        f"Must be exactly true (fail the picture if not): {'; '.join(must_of(sc)) or 'nothing extra'}")
+    rules = REVIEW_RULES
     def part(path):
         raw = open(path, "rb").read()
         media = ("image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if raw[:3] == b"\xff\xd8\xff"
@@ -155,15 +162,19 @@ def review(image_path, sc, style_note="", refs=()):
         content += [part(r), {"type": "text", "text": "Above: the official design of " +
                               {"gullu": "Gullu", "jugnu": "Jugnu", "daadi": "Granny Tortoise"}.get(
                               os.path.splitext(os.path.basename(str(r)))[0], "a cast member") + " (reference only)."}]
+    if content:  # cache the portraits too: the same ones come with most scenes of a video
+        content[-1]["cache_control"] = {"type": "ephemeral"}
     raw = open(image_path, "rb").read()
     data = base64.b64encode(raw).decode()
     media = ("image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if raw[:3] == b"\xff\xd8\xff"
              else "image/webp" if raw[8:12] == b"WEBP" else "image/png")
     r = requests.post("https://api.anthropic.com/v1/messages", timeout=120, headers={
         "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-        json={"model": QA_MODEL, "max_tokens": 600, "messages": [{"role": "user", "content": content + [
-            {"type": "image", "source": {"type": "base64", "media_type": media, "data": data}},
-            {"type": "text", "text": question}]}]})
+        json={"model": QA_MODEL, "max_tokens": 600,
+              "system": [{"type": "text", "text": rules, "cache_control": {"type": "ephemeral"}}],
+              "messages": [{"role": "user", "content": content + [
+                  {"type": "image", "source": {"type": "base64", "media_type": media, "data": data}},
+                  {"type": "text", "text": scene}]}]})
     r.raise_for_status()
     text = "".join(b.get("text", "") for b in r.json().get("content", []))
     m = re.search(r"\{.*\}", text, re.S)

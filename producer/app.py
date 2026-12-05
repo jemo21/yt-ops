@@ -60,6 +60,15 @@ def worker(job_id, row):
             JOBS[job_id] = {"status": "error", "error": msg[:500], "row_id": row.get("id"), "finished": time.time()}
 
 
+@app.post("/voice-samples")
+def voice_samples(body: dict, x_token: str = Header(default="")):
+    """Make short narration samples to compare voices: {"text", "label", "voices": [{"engine","voice",...}]}."""
+    check(x_token)
+    import voices
+    return {"samples": voices.make_samples(str(body.get("text", ""))[:1500], body.get("voices", [])[:8],
+                                           str(body.get("label", "sample")))}
+
+
 @app.get("/health")
 def health():
     """busy = a video is being made, or a finished one has not been collected by n8n yet
@@ -68,7 +77,7 @@ def health():
     busy = any(j.get("status") in ("queued", "running")
                or (not j.get("fetched") and now - j.get("finished", 0) < 1800)
                for j in JOBS.values())
-    return {"ok": True, "busy": busy, "features": ["twins"]}  # features: lets n8n/Claude check the deployed code
+    return {"ok": True, "busy": busy, "features": ["twins", "voice-samples", "review-cache"]}  # features: lets n8n/Claude check the deployed code
 
 
 @app.get("/clips")

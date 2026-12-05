@@ -5,3 +5,5 @@ faster-whisper==1.1.*
 pillow==11.*
 onnxruntime
 opencv-python-headless==4.*
+kokoro-onnx==0.4.9
+soundfile==0.12.*

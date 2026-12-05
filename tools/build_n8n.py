@@ -231,7 +231,7 @@ const compile = sp.length && sp.every(s => s.compile);
 return { json: { src: r, compile, user: JSON.stringify({ format: r.format, title: r.title, description: r.description,
   tags: r.tags, thumbnail_text: r.thumbnail_text, says: compile ? [] : sp.map(s => s.say || '') }) } };
 """, [x, y], each=True)
-    body = "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: " + json.dumps(TWIN_PROMPT) + \
+    body = "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: [{ type: 'text', cache_control: { type: 'ephemeral' }, text: " + json.dumps(TWIN_PROMPT) + " }]" + \
            ", messages: [{ role: 'user', content: $json.user }] }) }}"
     http(w, ask, [x + 220, y], "POST", "https://api.anthropic.com/v1/messages",
          headers=[("x-api-key", "={{ $env.ANTHROPIC_API_KEY }}"), ("anthropic-version", "2023-06-01")],
@@ -324,11 +324,27 @@ const user = `Channel: ${job.channel}\nLanguage: ${job.language}\nWrite these vi
 return { json: { ...job, user_prompt: user } };
 """
 code(w, "Pack trend context", PACK, [x + 600, 300], each=True)
-claude_body = "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 32000, system: " + \
-    json.dumps(SCRIPT_PROMPT) + ", messages: [{ role: 'user', content: $json.user_prompt }] }) }}"
-http(w, "Claude: write scripts", [x + 820, 300], "POST", "https://api.anthropic.com/v1/messages",
-     headers=[("x-api-key", "={{ $env.ANTHROPIC_API_KEY }}"), ("anthropic-version", "2023-06-01")],
-     json_body=claude_body)
+# Scripts go through Anthropic's Message Batches API: half price, same model and answers, ready
+# within minutes to a few hours (always long before the videos are due). The system prompt is cached.
+code(w, "Batch request", r"""
+const system = [{ type: 'text', text: """ + json.dumps(SCRIPT_PROMPT) + r""", cache_control: { type: 'ephemeral' } }];
+return [{ json: { requests: $input.all().map((it, i) => ({ custom_id: 'job-' + i,
+  params: { model: $env.CLAUDE_MODEL, max_tokens: 32000, system, messages: [{ role: 'user', content: it.json.user_prompt }] } })) } }];
+""", [x + 820, 300])
+ANTH = [("x-api-key", "={{ $env.ANTHROPIC_API_KEY }}"), ("anthropic-version", "2023-06-01")]
+http(w, "Claude: submit batch", [x + 820, 480], "POST", "https://api.anthropic.com/v1/messages/batches",
+     headers=ANTH, json_body="={{ JSON.stringify($json) }}")
+w.add("Wait 10 min", "n8n-nodes-base.wait", 1.1, {"amount": 10, "unit": "minutes"}, [x + 1040, 480], webhookId=str(uuid.uuid4()))
+http(w, "Claude: batch status", [x + 1260, 480], "GET",
+     "=https://api.anthropic.com/v1/messages/batches/{{ $('Claude: submit batch').first().json.id }}", headers=ANTH)
+if_node(w, "Batch done?", "={{ $json.processing_status }}", "equals", "ended", [x + 1480, 480])
+http(w, "Claude: batch results", [x + 1700, 480], "GET", "={{ $json.results_url }}", headers=ANTH, text_response=True)
+code(w, "Unpack results", r"""
+// JSONL, one line per job; keep the jobs' order and pass on only the answers that succeeded
+const lines = String($json.data || '').split('\n').filter(l => l.trim()).map(l => JSON.parse(l));
+lines.sort((a, b) => Number(a.custom_id.split('-')[1]) - Number(b.custom_id.split('-')[1]));
+return lines.filter(l => l.result && l.result.type === 'succeeded').map(l => ({ json: l.result.message }));
+""", [x + 1920, 480])
 
 PARSE = r"""
 // Turn Claude's JSON answer into one Sheet row per video. Row ids start with the channel code.
@@ -359,6 +375,10 @@ for (const item of $input.all()) {
 return out;
 """
 code(w, "Parse scripts into rows", PARSE, [x + 1040, 300])
+w.chain("Batch request", "Claude: submit batch", "Wait 10 min", "Claude: batch status", "Batch done?")
+w.link("Batch done?", "Claude: batch results", 0)
+w.link("Batch done?", "Wait 10 min", 1)
+w.chain("Claude: batch results", "Unpack results", "Parse scripts into rows")
 y = 120
 for code_ in CHANNELS:
     code(w, f"Rows for {code_}", "return $input.all().filter(i => i.json.tab === '" + code_ +
@@ -380,7 +400,7 @@ for code_, cfg_ in CHANNELS.items():
         add_twin_nodes(w, f"Rows for {cfg_['twin_of']}", code_, x + 1700, y + 240)
 reads = [f"Read {c}" for c in CHANNELS]
 w.chain("Daily 6 am IST", *reads, "List gameplay clips", "Build channel jobs", "YouTube: what is trending",
-        "Pack trend context", "Claude: write scripts", "Parse scripts into rows")
+        "Pack trend context", "Batch request")
 w.dump(KIT / "n8n/ALL_01_scripts.json")
 
 
