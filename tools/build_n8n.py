@@ -166,7 +166,7 @@ CHANNELS = {
             "youtube": {"id": "2rQElvF91W9BSlk9", "name": "YouTube account 2"},
             "playlists": {"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"}},
     "GAD": {"channel": "kids_hi", "name": "Gullu Aur Dost", "lang": "hi", "caption": "Hindi",
-            "youtube": None,  # connect the Gullu Aur Dost YouTube login, then rebuild/patch
+            "youtube": {"id": "Ir02ranGMU1cDuqk", "name": "GAD · YouTube (Gullu Aur Dost)"},
             "playlists": None},
     "TIN": {"channel": "gta", "name": "Things I Noticed", "lang": "en", "caption": "English",
             "youtube": {"id": "OtYbO9YrVOZy3NcQ", "name": "YouTube account"},

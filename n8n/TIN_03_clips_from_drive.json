@@ -20,7 +20,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "00b98cad-d79d-4f01-8aa5-50ee2e750e31",
+      "id": "b71ef147-1d9a-46ae-8aaf-fe8f4216deef",
       "name": "New file in Drive folder",
       "type": "n8n-nodes-base.googleDriveTrigger",
       "typeVersion": 1,
@@ -46,7 +46,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "4c95ff68-7b0f-4746-8fec-e024a7560b4f",
+      "id": "12beb76d-14e3-40d6-afe3-8a5d453a8a5c",
       "name": "Download from Drive",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
@@ -68,7 +68,7 @@
         "dataPropertyName": "data",
         "options": {}
       },
-      "id": "20008edb-ddc7-4c81-9007-73508e22be67",
+      "id": "e32e5cd7-bb6c-4d63-9ca2-d87a3b749329",
       "name": "Save to clip bank",
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
