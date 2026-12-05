@@ -5,7 +5,7 @@
       "parameters": {
         "inputSource": "passthrough"
       },
-      "id": "16c20275-8968-410e-85cb-c9024850a834",
+      "id": "47ba3b6e-36cb-4c43-b115-6a18e42cf4f8",
       "name": "Render request",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
@@ -32,7 +32,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify((({ tab, row_number, ...r }) => ({ ...r, scene_prompts: JSON.parse(r.scene_prompts) }))($json)) }}"
       },
-      "id": "2676b794-dcae-49e6-8e03-80834c59d3c7",
+      "id": "a1611905-5d46-4e8f-91ff-8c861ac9c355",
       "name": "Producer: start render",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -49,7 +49,7 @@
         "jsCode": "return { json: { id: $('Render request').first().json.id, status: 'Rendering', job_id: $json.job_id } };",
         "mode": "runOnceForEachItem"
       },
-      "id": "ff713085-1e2f-4a23-af8c-f70509a3a395",
+      "id": "9fbcb02e-d140-4e4d-85a2-4b6f6947e6be",
       "name": "Mark rendering",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -81,7 +81,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "6e9903fa-3017-4a11-b2f9-a62bab0a2db5",
+      "id": "e9133e93-03be-4399-8d81-02a1dd198fac",
       "name": "Board: rendering",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -101,7 +101,7 @@
         "amount": 4,
         "unit": "minutes"
       },
-      "id": "3efa2d68-d689-41ca-9e0c-fc033647b879",
+      "id": "dd9fc37e-f942-4e4c-8eee-083d2a7f4947",
       "name": "Wait 4 min",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -109,7 +109,7 @@
         880,
         300
       ],
-      "webhookId": "10b2062e-b99d-4c2e-80c2-aa4b3fb0f9cf"
+      "webhookId": "1316f28a-f4d3-4df2-9ff0-b822e3a46d9e"
     },
     {
       "parameters": {
@@ -126,7 +126,7 @@
           ]
         }
       },
-      "id": "eef16492-d898-4a6e-881d-26480d51e53c",
+      "id": "0a59de03-7dea-4146-8777-4fce8fd4059d",
       "name": "Producer: check job",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -143,7 +143,7 @@
         "jsCode": "\nconst prev = $('Wait 4 min').item.json;\nreturn { json: { ...$json, id: prev.id, job_id: prev.job_id } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "18df886f-94c4-4922-a723-6f5a0b275c3d",
+      "id": "4d70f67c-53b7-4e89-98aa-58b26614be4f",
       "name": "Keep job id",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -162,7 +162,7 @@
           },
           "conditions": [
             {
-              "id": "5d053b3c-753a-47d9-bb56-b561b49cdd46",
+              "id": "4a17aa38-c62c-4643-8693-0978cbafe406",
               "leftValue": "={{ $json.status }}",
               "rightValue": "done",
               "operator": {
@@ -175,7 +175,7 @@
         },
         "options": {}
       },
-      "id": "d0c6e7aa-9a88-4716-8215-f41a21d0f7db",
+      "id": "9c7fde53-81e3-470a-92b7-1aaf3b554b1a",
       "name": "Done?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -194,7 +194,7 @@
           },
           "conditions": [
             {
-              "id": "0fe4be69-ba88-4229-8d93-b30aed7189cc",
+              "id": "d6c41d95-fa56-4941-b08a-c21d711718bf",
               "leftValue": "={{ $json.status }}",
               "rightValue": "error",
               "operator": {
@@ -207,7 +207,7 @@
         },
         "options": {}
       },
-      "id": "2c37d9a0-0005-426f-a904-8912da0ade1c",
+      "id": "cf7875da-fc74-4f63-8f6a-86a8b5a0abce",
       "name": "Error?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -221,7 +221,7 @@
         "jsCode": "return { json: { id: $json.id, status: 'Error', notes: $json.error } };",
         "mode": "runOnceForEachItem"
       },
-      "id": "e76a5f02-c163-47a0-904b-1ed459afa828",
+      "id": "2eee6988-d67d-4925-87e6-ad2868222e11",
       "name": "Mark error",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -253,7 +253,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "5a64f6de-9ba9-4f53-afdd-02c7ca12c28d",
+      "id": "707fb261-defd-4e17-97cc-4f2c0ce8b067",
       "name": "Board: error",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -277,7 +277,7 @@
           "parse_mode": "HTML"
         }
       },
-      "id": "7b5b73d0-594d-4468-b822-dfb1c305796f",
+      "id": "ba772cc9-dcd1-49db-aa17-d4bb45f414b0",
       "name": "Error alert",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -297,7 +297,7 @@
         "jsCode": "\nreturn { json: { id: $json.id, status: 'Review', video_url: $json.result.video_url,\n  thumbnail_url: $json.result.thumbnail_url } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "757f283c-08a1-46f1-878d-aff50e1a171f",
+      "id": "1b8e5dd0-3908-4626-a966-589f5a197072",
       "name": "Mark review",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -329,7 +329,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "6efb79fc-6172-48ca-8967-d3cff6ce8d40",
+      "id": "b12b6e67-b798-43a3-abfd-723681c09c8c",
       "name": "Board: review",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -365,7 +365,7 @@
           }
         }
       },
-      "id": "2d0d5653-1f09-43fd-9f45-f6358c864411",
+      "id": "e001cd16-dca2-4b6e-87de-24b9add2c06b",
       "name": "Telegram: approve?",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -373,7 +373,7 @@
         2200,
         180
       ],
-      "webhookId": "229a4c28-1913-4621-ad4b-c851e0899276",
+      "webhookId": "85424aed-af86-4f49-bad2-6ee45c04b9cd",
       "credentials": {
         "telegramApi": {
           "id": "riCGUYsdP7ASsKu7",
@@ -386,7 +386,7 @@
         "jsCode": "\nconst id = $('Mark review').item.json.id;\nconst answered = $json.data && typeof $json.data.approved === 'boolean';\nconst ok = answered && $json.data.approved === true;\n// no answer within 24 hours: leave it in Review (not Redo) so it is never lost\nreturn { json: answered ? { id, status: ok ? 'Approved' : 'Redo', notes: ok ? 'approved on Telegram' : 'declined on Telegram' }\n                        : { id, status: 'Review', notes: 'approval request expired after 24 h; set Scripted to send it again' } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "10d39858-f41a-4ee5-9c77-29321092d794",
+      "id": "53fffaa8-bc19-463a-8e6d-7aa57ab38ed7",
       "name": "Approved or redo",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -418,7 +418,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "1a4726fc-c962-4197-8fa6-5e244a5a9178",
+      "id": "dec804ce-67e8-4db7-a723-790b041ee2b3",
       "name": "Board: decision",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,

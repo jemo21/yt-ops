@@ -167,7 +167,7 @@ CHANNELS = {
             "playlists": {"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"}},
     "GAD": {"channel": "kids_hi", "name": "Gullu Aur Dost", "lang": "hi", "caption": "Hindi",
             "youtube": {"id": "Ir02ranGMU1cDuqk", "name": "GAD · YouTube (Gullu Aur Dost)"},
-            "playlists": None},
+            "playlists": {"long": "PLNKvOC6p0j8g", "short": "PLVWeSsEq6BtI"}},
     "TIN": {"channel": "gta", "name": "Things I Noticed", "lang": "en", "caption": "English",
             "youtube": {"id": "OtYbO9YrVOZy3NcQ", "name": "TIN · YouTube (Things I Noticed)"},
             "playlists": None},
