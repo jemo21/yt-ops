@@ -264,7 +264,7 @@ def build02(label, fname, chans, playlists=None):
     code(w, "Pick 2 scripted rows", (r"""
     const MY_CHANNELS = """ + json.dumps(chans) + r"""; // one copy of this workflow per YouTube channel
     const rows = $input.all().map(i => i.json).filter(r => r.status === 'Scripted' && MY_CHANNELS.includes(r.channel));
-    return rows.slice(0, 2).map(r => ({ json: r }));
+    return rows.slice(0, 1).map(r => ({ json: r })); // one per run: Telegram send-and-wait asks only once per run
     """), [440, 120])
     http(w, "Producer: start render", [660, 120], "POST", "http://producer:8000/produce",
          headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")],
