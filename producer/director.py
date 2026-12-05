@@ -49,7 +49,22 @@ def shot_prompt(sc):
     when = str(sc.get("time", "")).strip()
     if when:
         rule += f" Time of day: {when}; the light and the sky must clearly show it."
+    must = must_of(sc)
+    if must:
+        rule += " These must be exactly true in the picture: " + "; ".join(must) + "."
     return f"{shot}. {rule}"
+
+
+def must_of(sc):
+    """Story facts the picture has to show, e.g. "Gullu is not wearing his red scarf",
+    "exactly three pebbles in the bag". The drawing step and the reviewer both use them."""
+    must = sc.get("must") or []
+    return [must] if isinstance(must, str) else [str(m) for m in must if str(m).strip()]
+
+
+def without_scarf(sc):
+    text = " ".join(must_of(sc)).lower() + " " + shot_of(sc).lower()
+    return "scarf" in text and any(w in text for w in ("not wearing", "without his", "no scarf", "lost his scarf", "bare neck"))
 
 
 def lint(scenes, fmt="long"):
@@ -98,6 +113,7 @@ def review(image_path, sc, style_note="", refs=()):
         f"Characters that must appear: {', '.join(cast) or 'none'}\n"
         f"Other animals allowed: {', '.join(extras) or 'none'}\n"
         f"Time of day: {sc.get('time') or 'not specified'}\n"
+        f"Must be exactly true (fail the picture if not): {'; '.join(must_of(sc)) or 'nothing extra'}\n"
         "Cast looks: Gullu is a small grey baby elephant with a red knitted scarf; Jugnu is a small round "
         "green firefly with striped antennae and a glowing tail; Granny Tortoise is an old tortoise with "
         "round gold glasses.\n"

@@ -85,7 +85,8 @@ KIDS_STYLE = ("Bright, warm 2D picture-book illustration with clean outlines, ri
               "fills the whole frame edge to edge: no border, no white frame, no rounded corners, "
               "not a sticker or card. The story world is a green Indian village pond with a banyan tree, lotus "
               "leaves, reeds and mango trees, and there are no humans or people anywhere in it. Always outdoors: no houses, huts, buildings, "
-              "furniture or rooms. Characters wear nothing except Gullu's red scarf and Granny's round glasses")
+              "furniture or rooms. Characters wear nothing except Gullu's red scarf (unless the scene says he has lost it) "
+              "and Granny's round glasses. When a scene gives a number of objects, draw exactly that many")
 STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE}
 # Expanded inside every image prompt so the cast looks the same in every scene.
 CHARACTERS = {
@@ -98,7 +99,13 @@ CHARACTERS = {
 }
 
 
-def expand_cast(prompt):
+GULLU_NO_SCARF = ("Gullu (a small grey baby elephant with big pink-lined ears, NOT wearing his red scarf in "
+                  "this picture: his neck is bare)")
+
+
+def expand_cast(prompt, sc=None):
+    if sc is not None and director.without_scarf(sc) and "Gullu" in prompt:
+        prompt = prompt.replace("Gullu", GULLU_NO_SCARF, 1)
     for name, desc in CHARACTERS.items():
         if name in prompt and desc not in prompt:
             prompt = prompt.replace(name, desc, 1)
@@ -406,7 +413,7 @@ QA_STATS = {}
 
 def draw_scene(sc, style, aspect, img, channel, work, i):
     """Draw one picture, then let the director's reviewer check it; redraw up to twice if it fails."""
-    base = f"{style}. {expand_cast(director.shot_prompt(sc))}"
+    base = f"{style}. {expand_cast(director.shot_prompt(sc), sc)}"
     refs = cast_refs(channel, " ".join(director.cast_of(sc)) + " " + director.shot_of(sc))
     fixes, verdict = [], {"ok": True, "problems": [], "attempts": 0}
     for attempt in range(3):
@@ -787,6 +794,8 @@ def produce(row, skip_ai=False):
         note = work / f"scene_{i:03}.prompt.txt"
         # what the picture was drawn from; "redraw": 1 (or any new number) in a scene forces a redraw
         wanted = f"{director.shot_of(sc)}|redraw={sc.get('redraw', 0)}" + (f"|time={sc['time']}" if sc.get("time") else "")
+        if director.must_of(sc):
+            wanted += "|must=" + ";".join(director.must_of(sc))
         changed = ("prompt" in sc or "shot" in sc) and (
             note.read_text() != wanted if note.exists() else bool(sc.get("redraw")))
         reviewed = "clip" in sc or skip_ai or (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").exists()
