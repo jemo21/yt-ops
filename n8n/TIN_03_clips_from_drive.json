@@ -20,7 +20,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "b71ef147-1d9a-46ae-8aaf-fe8f4216deef",
+      "id": "06e5bfae-401e-4a83-9dcb-cb564f6dc406",
       "name": "New file in Drive folder",
       "type": "n8n-nodes-base.googleDriveTrigger",
       "typeVersion": 1,
@@ -31,7 +31,7 @@
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "54bLeH4pbcSPaud1",
-          "name": "Google Drive account"
+          "name": "TIN · Google Drive (gameplay clips)"
         }
       }
     },
@@ -46,7 +46,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "12beb76d-14e3-40d6-afe3-8a5d453a8a5c",
+      "id": "66779138-a117-42a2-a975-45aeae5d8cf4",
       "name": "Download from Drive",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
@@ -57,7 +57,7 @@
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "54bLeH4pbcSPaud1",
-          "name": "Google Drive account"
+          "name": "TIN · Google Drive (gameplay clips)"
         }
       }
     },
@@ -68,7 +68,7 @@
         "dataPropertyName": "data",
         "options": {}
       },
-      "id": "e32e5cd7-bb6c-4d63-9ca2-d87a3b749329",
+      "id": "9110101d-c31d-4315-9f02-8733efadb7dd",
       "name": "Save to clip bank",
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,

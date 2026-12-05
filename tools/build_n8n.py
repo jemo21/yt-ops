@@ -9,13 +9,13 @@ SHEET_TAB = {"__rl": True, "value": "board", "mode": "name"}
 
 
 CREDS = {
-    "googleSheetsOAuth2Api": {"id": "28VfHH4O8tTNKd3K", "name": "Google Sheets account"},
-    "youTubeOAuth2Api": {"id": "OtYbO9YrVOZy3NcQ", "name": "YouTube account"},
-    "googleDriveOAuth2Api": {"id": "54bLeH4pbcSPaud1", "name": "Google Drive account"},
-    "telegramApi": {"id": "riCGUYsdP7ASsKu7", "name": "Telegram account"},
+    "googleSheetsOAuth2Api": {"id": "28VfHH4O8tTNKd3K", "name": "ALL · Google Sheets (content board)"},
+    "youTubeOAuth2Api": {"id": "OtYbO9YrVOZy3NcQ", "name": "TIN · YouTube (Things I Noticed)"},
+    "googleDriveOAuth2Api": {"id": "54bLeH4pbcSPaud1", "name": "TIN · Google Drive (gameplay clips)"},
+    "telegramApi": {"id": "riCGUYsdP7ASsKu7", "name": "ALL · Telegram (approvals and alerts)"},
 }
 SKIP_YOUTUBE = False  # True = use the Gullu & Friends YouTube login instead of the GTA one
-KIDS_YOUTUBE = {"id": "2rQElvF91W9BSlk9", "name": "YouTube account 2"}
+KIDS_YOUTUBE = {"id": "2rQElvF91W9BSlk9", "name": "GAF · YouTube (Gullu & Friends)"}
 
 
 def attach_creds(node):
@@ -163,13 +163,13 @@ def telegram(wf, name, text, pos):
 # name prefix and the Telegram tag. Add a channel = add one entry here and run this script.
 CHANNELS = {
     "GAF": {"channel": "kids_en", "name": "Gullu & Friends", "lang": "en", "caption": "English",
-            "youtube": {"id": "2rQElvF91W9BSlk9", "name": "YouTube account 2"},
+            "youtube": {"id": "2rQElvF91W9BSlk9", "name": "GAF · YouTube (Gullu & Friends)"},
             "playlists": {"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"}},
     "GAD": {"channel": "kids_hi", "name": "Gullu Aur Dost", "lang": "hi", "caption": "Hindi",
             "youtube": {"id": "Ir02ranGMU1cDuqk", "name": "GAD · YouTube (Gullu Aur Dost)"},
             "playlists": None},
     "TIN": {"channel": "gta", "name": "Things I Noticed", "lang": "en", "caption": "English",
-            "youtube": {"id": "OtYbO9YrVOZy3NcQ", "name": "YouTube account"},
+            "youtube": {"id": "OtYbO9YrVOZy3NcQ", "name": "TIN · YouTube (Things I Noticed)"},
             "playlists": None},
 }
 CODE_OF = {v["channel"]: k for k, v in CHANNELS.items()}

@@ -5,7 +5,7 @@
       "parameters": {
         "inputSource": "passthrough"
       },
-      "id": "9c0004ca-5e5b-4104-abd2-892d5318bdc8",
+      "id": "16c20275-8968-410e-85cb-c9024850a834",
       "name": "Render request",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
@@ -32,7 +32,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify((({ tab, row_number, ...r }) => ({ ...r, scene_prompts: JSON.parse(r.scene_prompts) }))($json)) }}"
       },
-      "id": "a2ee2f20-126e-41a8-b924-c95983b3e5f3",
+      "id": "2676b794-dcae-49e6-8e03-80834c59d3c7",
       "name": "Producer: start render",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -49,7 +49,7 @@
         "jsCode": "return { json: { id: $('Render request').first().json.id, status: 'Rendering', job_id: $json.job_id } };",
         "mode": "runOnceForEachItem"
       },
-      "id": "06fe1ffb-0f12-4f9c-8a89-ae9a910cd1d5",
+      "id": "ff713085-1e2f-4a23-af8c-f70509a3a395",
       "name": "Mark rendering",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -81,7 +81,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "ed258bee-4724-4401-864d-878983811799",
+      "id": "6e9903fa-3017-4a11-b2f9-a62bab0a2db5",
       "name": "Board: rendering",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -92,7 +92,7 @@
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
-          "name": "Google Sheets account"
+          "name": "ALL · Google Sheets (content board)"
         }
       }
     },
@@ -101,7 +101,7 @@
         "amount": 4,
         "unit": "minutes"
       },
-      "id": "3827dcab-f01b-4cc6-acd0-88977b3fbcf5",
+      "id": "3efa2d68-d689-41ca-9e0c-fc033647b879",
       "name": "Wait 4 min",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -109,7 +109,7 @@
         880,
         300
       ],
-      "webhookId": "13881136-8982-4e63-9787-63cd4281939d"
+      "webhookId": "10b2062e-b99d-4c2e-80c2-aa4b3fb0f9cf"
     },
     {
       "parameters": {
@@ -126,7 +126,7 @@
           ]
         }
       },
-      "id": "a7a2bf59-95ab-4b66-a071-abe1c6838c81",
+      "id": "eef16492-d898-4a6e-881d-26480d51e53c",
       "name": "Producer: check job",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -143,7 +143,7 @@
         "jsCode": "\nconst prev = $('Wait 4 min').item.json;\nreturn { json: { ...$json, id: prev.id, job_id: prev.job_id } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "662f3732-493d-43b0-8ace-a2aade0da364",
+      "id": "18df886f-94c4-4922-a723-6f5a0b275c3d",
       "name": "Keep job id",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -162,7 +162,7 @@
           },
           "conditions": [
             {
-              "id": "6936cf71-17e3-4b29-af3f-5f9eb0c74ea5",
+              "id": "5d053b3c-753a-47d9-bb56-b561b49cdd46",
               "leftValue": "={{ $json.status }}",
               "rightValue": "done",
               "operator": {
@@ -175,7 +175,7 @@
         },
         "options": {}
       },
-      "id": "1fdd7803-fe29-4f1a-8c47-686efea1416c",
+      "id": "d0c6e7aa-9a88-4716-8215-f41a21d0f7db",
       "name": "Done?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -194,7 +194,7 @@
           },
           "conditions": [
             {
-              "id": "8d84f72f-c9a8-46e7-8a30-9a1e0d00e8b9",
+              "id": "0fe4be69-ba88-4229-8d93-b30aed7189cc",
               "leftValue": "={{ $json.status }}",
               "rightValue": "error",
               "operator": {
@@ -207,7 +207,7 @@
         },
         "options": {}
       },
-      "id": "8333c471-171b-4b29-8224-ea4de8987634",
+      "id": "2c37d9a0-0005-426f-a904-8912da0ade1c",
       "name": "Error?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -221,7 +221,7 @@
         "jsCode": "return { json: { id: $json.id, status: 'Error', notes: $json.error } };",
         "mode": "runOnceForEachItem"
       },
-      "id": "122fb114-c646-44bf-a8f1-6b8914c580bd",
+      "id": "e76a5f02-c163-47a0-904b-1ed459afa828",
       "name": "Mark error",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -253,7 +253,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "fdd6e776-4333-47dd-b722-9e4a52de090e",
+      "id": "5a64f6de-9ba9-4f53-afdd-02c7ca12c28d",
       "name": "Board: error",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -264,7 +264,7 @@
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
-          "name": "Google Sheets account"
+          "name": "ALL · Google Sheets (content board)"
         }
       }
     },
@@ -277,7 +277,7 @@
           "parse_mode": "HTML"
         }
       },
-      "id": "cbfee759-edae-484a-b30c-3ee1b96b5422",
+      "id": "7b5b73d0-594d-4468-b822-dfb1c305796f",
       "name": "Error alert",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -288,7 +288,7 @@
       "credentials": {
         "telegramApi": {
           "id": "riCGUYsdP7ASsKu7",
-          "name": "Telegram account"
+          "name": "ALL · Telegram (approvals and alerts)"
         }
       }
     },
@@ -297,7 +297,7 @@
         "jsCode": "\nreturn { json: { id: $json.id, status: 'Review', video_url: $json.result.video_url,\n  thumbnail_url: $json.result.thumbnail_url } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "f16bb86b-9cab-4d9e-94c0-0d2582b88851",
+      "id": "757f283c-08a1-46f1-878d-aff50e1a171f",
       "name": "Mark review",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -329,7 +329,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "f611abc5-8a69-4fe4-802c-8c980730a565",
+      "id": "6efb79fc-6172-48ca-8967-d3cff6ce8d40",
       "name": "Board: review",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -340,7 +340,7 @@
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
-          "name": "Google Sheets account"
+          "name": "ALL · Google Sheets (content board)"
         }
       }
     },
@@ -365,7 +365,7 @@
           }
         }
       },
-      "id": "0839a68d-1cb1-4f1d-9d90-3a4e6eb38185",
+      "id": "2d0d5653-1f09-43fd-9f45-f6358c864411",
       "name": "Telegram: approve?",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -373,11 +373,11 @@
         2200,
         180
       ],
-      "webhookId": "9da17fda-b422-4b89-93a6-d80957fcf8df",
+      "webhookId": "229a4c28-1913-4621-ad4b-c851e0899276",
       "credentials": {
         "telegramApi": {
           "id": "riCGUYsdP7ASsKu7",
-          "name": "Telegram account"
+          "name": "ALL · Telegram (approvals and alerts)"
         }
       }
     },
@@ -386,7 +386,7 @@
         "jsCode": "\nconst id = $('Mark review').item.json.id;\nconst answered = $json.data && typeof $json.data.approved === 'boolean';\nconst ok = answered && $json.data.approved === true;\n// no answer within 24 hours: leave it in Review (not Redo) so it is never lost\nreturn { json: answered ? { id, status: ok ? 'Approved' : 'Redo', notes: ok ? 'approved on Telegram' : 'declined on Telegram' }\n                        : { id, status: 'Review', notes: 'approval request expired after 24 h; set Scripted to send it again' } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "cb85400e-4b60-4e32-987c-bffac3a37847",
+      "id": "10d39858-f41a-4ee5-9c77-29321092d794",
       "name": "Approved or redo",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -418,7 +418,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "3b6c9eef-20a5-4ffa-b58d-c602ae67d897",
+      "id": "1a4726fc-c962-4197-8fa6-5e244a5a9178",
       "name": "Board: decision",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -429,7 +429,7 @@
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
-          "name": "Google Sheets account"
+          "name": "ALL · Google Sheets (content board)"
         }
       }
     }
