@@ -9,5 +9,5 @@ COPY fonts/ fonts/
 # fails the build still succeeds and scenes fall back to the slow zoom.
 RUN mkdir -p models && python -c "import urllib.request as u; u.urlretrieve('https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vits.onnx', 'models/depth_anything_v2_vits.onnx')" \
     || echo "depth model not downloaded: parallax camera off"
-COPY produce.py app.py thumbs.py brand.py parallax.py director.py ./
+COPY *.py ./
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
