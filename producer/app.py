@@ -8,6 +8,7 @@ Finished files are served by Caddy at https://<your-domain>/files/<name>.
 import re
 import os
 import threading
+import time
 import traceback
 import uuid
 from pathlib import Path
@@ -52,16 +53,22 @@ def worker(job_id, row):
     with LOCK:
         try:
             JOBS[job_id] = {"status": "running", "row_id": row.get("id")}
-            JOBS[job_id] = {"status": "done", "result": produce(row)}
+            JOBS[job_id] = {"status": "done", "result": produce(row), "finished": time.time()}
         except Exception as e:
             traceback.print_exc()
             msg = re.sub(r"(key=|token=|api[_-]?key=)[^&\s\"']+", r"\1***", str(e))  # never leak secrets
-            JOBS[job_id] = {"status": "error", "error": msg[:500], "row_id": row.get("id")}
+            JOBS[job_id] = {"status": "error", "error": msg[:500], "row_id": row.get("id"), "finished": time.time()}
 
 
 @app.get("/health")
 def health():
-    return {"ok": True}
+    """busy = a video is being made, or a finished one has not been collected by n8n yet
+    (n8n checks every few minutes; a restart in between would lose the result)."""
+    now = time.time()
+    busy = any(j.get("status") in ("queued", "running")
+               or (not j.get("fetched") and now - j.get("finished", 0) < 1800)
+               for j in JOBS.values())
+    return {"ok": True, "busy": busy}
 
 
 @app.get("/clips")
@@ -94,4 +101,7 @@ def status(job_id: str, x_token: str = Header(default="")):
     check(x_token)
     if job_id not in JOBS:
         raise HTTPException(status_code=404, detail="unknown job")
-    return JOBS[job_id]
+    job = JOBS[job_id]
+    if job.get("status") in ("done", "error"):
+        job["fetched"] = True
+    return {k: v for k, v in job.items() if k not in ("fetched", "finished")}
