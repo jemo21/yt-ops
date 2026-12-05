@@ -167,12 +167,15 @@ CHANNELS = {
             "playlists": {"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"}},
     "GAD": {"channel": "kids_hi", "name": "Gullu Aur Dost", "lang": "hi", "caption": "Hindi",
             "youtube": {"id": "Ir02ranGMU1cDuqk", "name": "GAD · YouTube (Gullu Aur Dost)"},
-            "playlists": {"long": "PLNKvOC6p0j8g", "short": "PLVWeSsEq6BtI"}},
+            "playlists": {"long": "PLNKvOC6p0j8g", "short": "PLVWeSsEq6BtI"},
+            # every GAF video gets a Hindi twin: same pictures, Hindi voice, same publish time
+            "twin_of": "GAF", "renders_per_run": 3},
     "TIN": {"channel": "gta", "name": "Things I Noticed", "lang": "en", "caption": "English",
             "youtube": {"id": "OtYbO9YrVOZy3NcQ", "name": "TIN · YouTube (Things I Noticed)"},
             "playlists": None},
 }
 CODE_OF = {v["channel"]: k for k, v in CHANNELS.items()}
+TWIN_PROMPT = (KIT / "prompts/twin_hi.md").read_text()
 RENDER_WF_ID = "__ALL_RENDER_ID__"  # replaced with the real id when the workflows are imported
 
 
@@ -218,6 +221,52 @@ def attach_creds(node):  # noqa: F811  per-channel YouTube login wins over the d
             node.pop("credentials", None)
 
 
+def add_twin_nodes(w, src_node, twin_code, x, y):
+    """English rows in -> Hindi twin rows appended to the twin channel's tab (same pictures)."""
+    jobs, ask, parse = f"Twin jobs {twin_code}", f"Claude: Hindi twin {twin_code}", f"Twin rows {twin_code}"
+    code(w, jobs, r"""
+const r = $json;
+let sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}
+const compile = sp.length && sp.every(s => s.compile);
+return { json: { src: r, compile, user: JSON.stringify({ format: r.format, title: r.title, description: r.description,
+  tags: r.tags, thumbnail_text: r.thumbnail_text, says: compile ? [] : sp.map(s => s.say || '') }) } };
+""", [x, y], each=True)
+    body = "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: " + json.dumps(TWIN_PROMPT) + \
+           ", messages: [{ role: 'user', content: $json.user }] }) }}"
+    http(w, ask, [x + 220, y], "POST", "https://api.anthropic.com/v1/messages",
+         headers=[("x-api-key", "={{ $env.ANTHROPIC_API_KEY }}"), ("anthropic-version", "2023-06-01")],
+         json_body=body, onError="continueRegularOutput")
+    code(w, parse, r"""
+// one Hindi row per English row; a row whose lines do not match one-to-one is skipped and reported
+const jobs = $('""" + jobs + r"""').all();
+const twinId = id => 'gad-twin-' + String(id).replace(/^(gaf|kids_en)-/, '').replace(/_/g, '-');
+const out = [];
+$input.all().forEach((item, k) => {
+  const { src, compile } = jobs[k].json;
+  const text = (item.json.content || []).map(c => c.text || '').join('');
+  let t; try { t = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch (e) { return; }
+  const sp = JSON.parse(src.scene_prompts);
+  let scenes, notes;
+  if (compile) { scenes = sp.map(s => ({ compile: twinId(s.compile) })); notes = 'twin of ' + src.id; }
+  else {
+    if (!Array.isArray(t.says) || t.says.length !== sp.length) return;
+    scenes = sp.map((s, i) => ({ ...s, say: t.says[i] }));
+    notes = 'pictures from ' + src.id;
+  }
+  out.push({ json: { id: twinId(src.id), status: 'Scripted', created: new Date().toISOString().slice(0, 10),
+    channel: 'kids_hi', language: 'hi', format: src.format, topic: src.topic, title: t.title,
+    description: t.description, tags: t.tags, script: compile ? '' : t.says.join(' '),
+    scene_prompts: JSON.stringify(scenes), thumbnail_prompt: src.thumbnail_prompt, thumbnail_text: t.thumbnail_text,
+    made_for_kids: true, synthetic: false, job_id: '', video_url: '', thumbnail_url: '', youtube_id: '',
+    instagram_id: '', published: '', views_48h: '', notes } });
+});
+return out;
+""", [x + 440, y])
+    w.link(src_node, jobs)
+    w.chain(jobs, ask, parse, f"Add to {twin_code}")
+    return parse
+
+
 # ======================= ALL · 01 Scripts =======================
 w = WF("ALL · 01 Scripts")
 w.add("Daily 6 am IST", "n8n-nodes-base.scheduleTrigger", 1.2,
@@ -247,7 +296,7 @@ const channels = [
     formats: ['short', ...([3, 6].includes(tomorrow) ? ['long'] : [])] },
   { code: 'GAF', channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,
     formats: [...([2, 5].includes(tomorrow) ? ['long'] : []), ...([1, 3, 5].includes(tomorrow) ? ['short'] : [])] },
-  { code: 'GAD', channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: """ + ("true" if CHANNELS["GAD"]["youtube"] else "false") + r""", // on once its YouTube login is connected; 1 episode + 2 Shorts a week
+  { code: 'GAD', channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: """ + ("true" if CHANNELS["GAD"]["youtube"] and not CHANNELS["GAD"].get("twin_of") else "false") + r""", // off while GAD is made as Hindi twins of GAF
     formats: [...([0].includes(tomorrow) ? ['long'] : []), ...([2, 4].includes(tomorrow) ? ['short'] : [])] },
 ];
 return channels.filter(c => c.enabled && c.formats.length)
@@ -326,6 +375,9 @@ return [{ json: { text: parts.length ? '📝 New scripts on the board: ' + parts
 telegram(w, "Tell me", "={{ $json.text }}", [x + 1480, y + 60])
 w.link("Parse scripts into rows", "Count")
 w.link("Count", "Tell me")
+for code_, cfg_ in CHANNELS.items():
+    if cfg_.get("twin_of"):
+        add_twin_nodes(w, f"Rows for {cfg_['twin_of']}", code_, x + 1700, y + 240)
 reads = [f"Read {c}" for c in CHANNELS]
 w.chain("Daily 6 am IST", *reads, "List gameplay clips", "Build channel jobs", "YouTube: what is trending",
         "Pack trend context", "Claude: write scripts", "Parse scripts into rows")
@@ -403,14 +455,31 @@ def build_publish(code_):
     sheets_read_tab(w, f"Read {code_}", code_, [220, 300])
 
     # ---- render: hand one scripted video to the shared workflow ----
+    src = cfg.get("twin_of")
+    if src:  # twins wait until the original's pictures exist
+        sheets_read_tab(w, f"Read {src}", src, [330, 0], executeOnce=True)
     code(w, "Pick a scripted row", r"""
-    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Scripted');
-    return rows.slice(0, 1).map(r => ({ json: { ...r, tab: '""" + code_ + r"""' } }));
+    const own = $('Read """ + code_ + r"""').all().map(i => i.json);
+    const src = """ + (f"$('Read {src}').all().map(i => i.json)" if src else "[]") + r""";
+    const done = s => ['Review', 'Approved', 'Published'].includes(s);
+    const ready = new Set(src.filter(r => done(r.status)).map(r => r.id));
+    const ownDone = new Set(own.filter(r => ['Approved', 'Published'].includes(r.status)).map(r => r.id));
+    const rows = own.filter(r => r.status === 'Scripted').filter(r => {
+      const m = String(r.notes || '').match(/pictures from ([\w\-]+)/);
+      if (m) return ready.has(m[1]);
+      let sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}
+      if (sp.length && sp.every(s => s.compile)) return sp.every(s => ownDone.has(s.compile)); // a compilation waits for its episodes
+      return true;
+    });
+    return rows.slice(0, """ + str(cfg.get("renders_per_run", 1)) + r""").map(r => ({ json: { ...r, tab: '""" + code_ + r"""' } }));
     """, [440, 120])
     w.add("Render & approve", "n8n-nodes-base.executeWorkflow", 1.2,
           {"source": "database", "workflowId": {"__rl": True, "value": RENDER_WF_ID, "mode": "id"},
-           "options": {"waitForSubWorkflow": False}}, [660, 120])
-    w.chain("Every 2 hours", f"Read {code_}", "Pick a scripted row", "Render & approve")
+           "mode": "each", "options": {"waitForSubWorkflow": False}}, [660, 120])  # each video: its own run and its own approval
+    if src:
+        w.chain("Every 2 hours", f"Read {code_}", f"Read {src}", "Pick a scripted row", "Render & approve")
+    else:
+        w.chain("Every 2 hours", f"Read {code_}", "Pick a scripted row", "Render & approve")
 
     # ---- publish: upload approved videos to this channel ----
     code(w, "Pick approved rows", r"""
@@ -495,6 +564,75 @@ def build_publish(code_):
 
 for c in CHANNELS:
     build_publish(c)
+
+
+# ======================= ALL · 10 Sync twin schedules =======================
+# Hourly: each Hindi twin follows its English original. Original scheduled -> twin scheduled for the
+# same minute; original public -> twin goes public. Nothing happens until the original is scheduled.
+for code_, cfg_ in CHANNELS.items():
+    src = cfg_.get("twin_of")
+    if not src:
+        continue
+    w = WF(f"ALL · 10 Sync twin schedules")
+    w.add("Every hour", "n8n-nodes-base.scheduleTrigger", 1.2,
+          {"rule": {"interval": [{"field": "hours", "hoursInterval": 1}]}}, [0, 300])
+    sheets_read_tab(w, f"Read {code_}", code_, [220, 300], executeOnce=True)
+    sheets_read_tab(w, f"Read {src}", src, [440, 300], executeOnce=True)
+    code(w, "Pairs", r"""
+const srcRows = Object.fromEntries($('Read """ + src + r"""').all().map(i => [i.json.id, i.json]));
+const pairs = [];
+for (const r of $('Read """ + code_ + r"""').all().map(i => i.json)) {
+  const m = String(r.notes || '').match(/(?:pictures from|twin of) ([\w\-]+)/);
+  const o = m && srcRows[m[1]];
+  if (r.youtube_id && o && o.youtube_id) pairs.push({ id: r.id, twin: r.youtube_id, original: o.youtube_id });
+}
+return pairs.length ? [{ json: { pairs, originals: pairs.map(p => p.original).join(','), twins: pairs.map(p => p.twin).join(',') } }] : [];
+""", [660, 300])
+    http(w, "Originals status", [880, 300], "GET", "https://www.googleapis.com/youtube/v3/videos",
+         query=[("part", "status"), ("id", "={{ $json.originals }}")], cred="youTubeOAuth2Api")
+    w.nodes[-1]["_youtube"] = CHANNELS[src]["youtube"]
+    http(w, "Twins status", [1100, 300], "GET", "https://www.googleapis.com/youtube/v3/videos",
+         query=[("part", "status"), ("id", "={{ $('Pairs').first().json.twins }}")], cred="youTubeOAuth2Api")
+    w.nodes[-1]["_youtube"] = cfg_["youtube"]
+    code(w, "What to change", r"""
+const st = list => Object.fromEntries((list.items || []).map(v => [v.id, v.status]));
+const orig = st($('Originals status').first().json), twin = st($json);
+const out = [];
+for (const p of $('Pairs').first().json.pairs) {
+  const o = orig[p.original], t = twin[p.twin];
+  if (!o || !t || t.privacyStatus === 'public') continue;
+  const base = { privacyStatus: 'private', selfDeclaredMadeForKids: true, containsSyntheticMedia: false };
+  if (o.privacyStatus === 'public') out.push({ json: { id: p.id, video: p.twin, status: { ...base, privacyStatus: 'public' }, why: 'original is live, twin published now' } });
+  else if (o.publishAt && o.publishAt !== t.publishAt && Date.parse(o.publishAt) > Date.now() + 5 * 60e3)
+    out.push({ json: { id: p.id, video: p.twin, status: { ...base, publishAt: o.publishAt }, why: 'scheduled for ' + o.publishAt + ' like the original' } });
+}
+return out;
+""", [1320, 300])
+    http(w, "Set twin status", [1540, 300], "PUT", "https://www.googleapis.com/youtube/v3/videos",
+         query=[("part", "status")], cred="youTubeOAuth2Api", onError="continueRegularOutput",
+         json_body="={{ JSON.stringify({ id: $json.video, status: $json.status }) }}")
+    w.nodes[-1]["_youtube"] = cfg_["youtube"]
+    telegram(w, "Tell me", "={{ '[" + code_ + "] 🗓 ' + $('What to change').item.json.id + ': ' + $('What to change').item.json.why }}", [1760, 300])
+    w.chain("Every hour", f"Read {code_}", f"Read {src}", "Pairs", "Originals status", "Twins status",
+            "What to change", "Set twin status", "Tell me")
+    w.dump(KIT / "n8n/ALL_10_sync_twin_schedules.json")
+
+    # ---- TOOLS: make twins of everything the original channel already published ----
+    w = WF(f"TOOLS · Make {code_} twins of {src} videos")
+    w.add("Start", "n8n-nodes-base.manualTrigger", 1, {}, [0, 300])
+    sheets_read_tab(w, f"Read {src}", src, [220, 300], executeOnce=True)
+    sheets_read_tab(w, f"Read {code_}", code_, [440, 300], executeOnce=True)
+    code(w, "Originals without a twin", r"""
+const have = new Set($('Read """ + code_ + r"""').all().map(i => String(i.json.notes || '').match(/(?:pictures from|twin of) ([\w\-]+)/)).filter(Boolean).map(m => m[1]));
+const rows = $('Read """ + src + r"""').all().map(i => i.json)
+  .filter(r => r.youtube_id && ['Approved', 'Published'].includes(r.status) && !have.has(r.id));
+const isCompile = r => { try { return JSON.parse(r.scene_prompts).every(s => s.compile); } catch (e) { return false; } };
+return [...rows.filter(r => !isCompile(r)), ...rows.filter(isCompile)].map(r => ({ json: r }));  // episodes first
+""", [660, 300])
+    sheets_append_tab(w, f"Add to {code_}", code_, [1760, 300])
+    add_twin_nodes(w, "Originals without a twin", code_, 880, 300)
+    w.chain("Start", f"Read {src}", f"Read {code_}", "Originals without a twin")
+    w.dump(KIT / f"n8n/TOOLS_make_{code_}_twins.json")
 
 
 # ======================= ALL · 09 Archive =======================

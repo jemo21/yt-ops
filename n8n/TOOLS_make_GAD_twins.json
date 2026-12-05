@@ -1,0 +1,277 @@
+{
+  "name": "TOOLS · Make GAD twins of GAF videos",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a6867f24-31f9-4a70-b942-833c728d8adb",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "GAF",
+          "mode": "name"
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "b957ace3-3c75-44d6-bf59-8d67555fb031",
+      "name": "Read GAF",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        300
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "ALL · Google Sheets (content board)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "GAD",
+          "mode": "name"
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "cb108e3c-b3eb-4ba2-8e1a-824fef5957d6",
+      "name": "Read GAD",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        300
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "ALL · Google Sheets (content board)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst have = new Set($('Read GAD').all().map(i => String(i.json.notes || '').match(/(?:pictures from|twin of) ([\\w\\-]+)/)).filter(Boolean).map(m => m[1]));\nconst rows = $('Read GAF').all().map(i => i.json)\n  .filter(r => r.youtube_id && ['Approved', 'Published'].includes(r.status) && !have.has(r.id));\nconst isCompile = r => { try { return JSON.parse(r.scene_prompts).every(s => s.compile); } catch (e) { return false; } };\nreturn [...rows.filter(r => !isCompile(r)), ...rows.filter(isCompile)].map(r => ({ json: r }));  // episodes first\n"
+      },
+      "id": "d6cf658f-2d0a-418e-b35d-74bba134df9c",
+      "name": "Originals without a twin",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "GAD",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "f77c2ffe-da1a-4dc7-80d9-0cce3e3cfbcc",
+      "name": "Add to GAD",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "ALL · Google Sheets (content board)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst r = $json;\nlet sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}\nconst compile = sp.length && sp.every(s => s.compile);\nreturn { json: { src: r, compile, user: JSON.stringify({ format: r.format, title: r.title, description: r.description,\n  tags: r.tags, thumbnail_text: r.thumbnail_text, says: compile ? [] : sp.map(s => s.say || '') }) } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "ea930e48-592e-4940-b1ef-15907d9673ab",
+      "name": "Twin jobs GAD",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.ANTHROPIC_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: \"You turn one finished \\\"Gullu & Friends\\\" (English) kids video into its \\\"Gullu Aur Dost\\\" (Hindi) twin. The twin uses exactly the same pictures, so you only rewrite the words.\\n\\nYou receive the English video as JSON: format, title, description, tags, thumbnail_text and the list of scene \\\"say\\\" lines in order.\\n\\nWrite the Hindi version:\\n- Hindi: simple Hindustani that Hindi and Urdu speaking families both understand. Avoid heavy Sanskrit and heavy Persian words.\\n- Voice: warm and calm, like a grandmother telling a bedtime story. Keep the same story, events, jokes and lesson.\\n- Names: Gullu = \\u0917\\u0941\\u0932\\u094d\\u0932\\u0942, Jugnu = \\u091c\\u0941\\u0917\\u0928\\u0942, Granny Tortoise = \\u0926\\u093e\\u0926\\u0940 \\u0915\\u091b\\u0941\\u0906 (or just \\u0926\\u093e\\u0926\\u0940).\\n- Never add, drop, merge or split lines. \\\"says\\\" must have exactly as many lines as the English, in the same order. Each Hindi line describes what the same picture shows. Keep each one about as long as the English line, so the pictures keep their timing.\\n- Every line is in Devanagari. Write numbers as words. No English words unless a child would say them (\\u091f\\u0949\\u092b\\u093c\\u0940 is fine).\\n- A Short ends with a line meaning \\\"the full story is on our channel\\\".\\n- title: \\\"<Hindi title in Devanagari> <the same emoji> | Hindi Kahaniya | <the English title's story part>\\\". Keep it under 95 characters.\\n  - Example: \\\"\\u0917\\u0941\\u0932\\u094d\\u0932\\u0942 \\u0914\\u0930 \\u0906\\u0916\\u093c\\u093f\\u0930\\u0940 \\u0906\\u092e \\ud83e\\udd6d | Hindi Kahaniya | Gullu and the Last Mango\\\"\\n- description: the same order as the English, written in simple Hindi (Devanagari).\\n  - Shorts: open with a line that this Short is from the full story.\\n  - End with \\\"\\u25b6\\ufe0f \\u0914\\u0930 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902: https://www.youtube.com/@GulluAurDost\\\", then \\\"\\ud83c\\uddec\\ud83c\\udde7 English: https://www.youtube.com/@GulluFriends\\\", then #hindikahaniya #bacchonkikahaniya #moralstoriesinhindi.\\n  - Keep any timestamps exactly as they are.\\n- tags: comma-separated, under 450 characters. Mix Hindi and Roman search phrases: \\u092c\\u091a\\u094d\\u091a\\u094b\\u0902 \\u0915\\u0940 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902, \\u0928\\u0948\\u0924\\u093f\\u0915 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902, hindi kahaniya, moral stories in hindi, bedtime stories in hindi, hindi cartoon story, gullu aur dost. Add 3 to 5 phrases about this story's subject.\\n- thumbnail_text: 2 to 4 words of Roman-letter Hindi, never Devanagari, with the same idea as the English (for example \\\"Aakhri Aam\\\").\\n\\nAnswer with only this JSON, no other text:\\n{\\\"title\\\": \\\"...\\\", \\\"description\\\": \\\"...\\\", \\\"tags\\\": \\\"...\\\", \\\"thumbnail_text\\\": \\\"...\\\", \\\"says\\\": [\\\"...\\\", \\\"...\\\"]}\\n\", messages: [{ role: 'user', content: $json.user }] }) }}"
+      },
+      "id": "44924f1f-b852-4ef1-8c04-72dacbaf7546",
+      "name": "Claude: Hindi twin GAD",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// one Hindi row per English row; a row whose lines do not match one-to-one is skipped and reported\nconst jobs = $('Twin jobs GAD').all();\nconst twinId = id => 'gad-twin-' + String(id).replace(/^(gaf|kids_en)-/, '').replace(/_/g, '-');\nconst out = [];\n$input.all().forEach((item, k) => {\n  const { src, compile } = jobs[k].json;\n  const text = (item.json.content || []).map(c => c.text || '').join('');\n  let t; try { t = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch (e) { return; }\n  const sp = JSON.parse(src.scene_prompts);\n  let scenes, notes;\n  if (compile) { scenes = sp.map(s => ({ compile: twinId(s.compile) })); notes = 'twin of ' + src.id; }\n  else {\n    if (!Array.isArray(t.says) || t.says.length !== sp.length) return;\n    scenes = sp.map((s, i) => ({ ...s, say: t.says[i] }));\n    notes = 'pictures from ' + src.id;\n  }\n  out.push({ json: { id: twinId(src.id), status: 'Scripted', created: new Date().toISOString().slice(0, 10),\n    channel: 'kids_hi', language: 'hi', format: src.format, topic: src.topic, title: t.title,\n    description: t.description, tags: t.tags, script: compile ? '' : t.says.join(' '),\n    scene_prompts: JSON.stringify(scenes), thumbnail_prompt: src.thumbnail_prompt, thumbnail_text: t.thumbnail_text,\n    made_for_kids: true, synthetic: false, job_id: '', video_url: '', thumbnail_url: '', youtube_id: '',\n    instagram_id: '', published: '', views_48h: '', notes } });\n});\nreturn out;\n"
+      },
+      "id": "98dcb7ab-d7f1-40ab-9c72-470dfdbaf3df",
+      "name": "Twin rows GAD",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Originals without a twin": {
+      "main": [
+        [
+          {
+            "node": "Twin jobs GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twin jobs GAD": {
+      "main": [
+        [
+          {
+            "node": "Claude: Hindi twin GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude: Hindi twin GAD": {
+      "main": [
+        [
+          {
+            "node": "Twin rows GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twin rows GAD": {
+      "main": [
+        [
+          {
+            "node": "Add to GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read GAF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read GAF": {
+      "main": [
+        [
+          {
+            "node": "Read GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read GAD": {
+      "main": [
+        [
+          {
+            "node": "Originals without a twin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "pinData": {}
+}

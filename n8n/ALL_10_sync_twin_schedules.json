@@ -1,0 +1,354 @@
+{
+  "name": "ALL · 10 Sync twin schedules",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "c7b7d1c0-0996-4d95-9469-4111eec16c33",
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "GAD",
+          "mode": "name"
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "cf814397-9d35-4b3c-855b-06a7525a7263",
+      "name": "Read GAD",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        300
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "ALL · Google Sheets (content board)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "GAF",
+          "mode": "name"
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "7bda0b8f-09c7-4b9f-9214-c69b52ae9056",
+      "name": "Read GAF",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        300
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "ALL · Google Sheets (content board)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst srcRows = Object.fromEntries($('Read GAF').all().map(i => [i.json.id, i.json]));\nconst pairs = [];\nfor (const r of $('Read GAD').all().map(i => i.json)) {\n  const m = String(r.notes || '').match(/(?:pictures from|twin of) ([\\w\\-]+)/);\n  const o = m && srcRows[m[1]];\n  if (r.youtube_id && o && o.youtube_id) pairs.push({ id: r.id, twin: r.youtube_id, original: o.youtube_id });\n}\nreturn pairs.length ? [{ json: { pairs, originals: pairs.map(p => p.original).join(','), twins: pairs.map(p => p.twin).join(',') } }] : [];\n"
+      },
+      "id": "a611b3b2-a48a-4f1c-8947-f3f153db10c3",
+      "name": "Pairs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "status"
+            },
+            {
+              "name": "id",
+              "value": "={{ $json.originals }}"
+            }
+          ]
+        }
+      },
+      "id": "501031df-ead9-4426-970f-a3a03fda7344",
+      "name": "Originals status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "2rQElvF91W9BSlk9",
+          "name": "GAF · YouTube (Gullu & Friends)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "status"
+            },
+            {
+              "name": "id",
+              "value": "={{ $('Pairs').first().json.twins }}"
+            }
+          ]
+        }
+      },
+      "id": "485d88eb-7b8e-48be-9f9a-413406390799",
+      "name": "Twins status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "Ir02ranGMU1cDuqk",
+          "name": "GAD · YouTube (Gullu Aur Dost)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst st = list => Object.fromEntries((list.items || []).map(v => [v.id, v.status]));\nconst orig = st($('Originals status').first().json), twin = st($json);\nconst out = [];\nfor (const p of $('Pairs').first().json.pairs) {\n  const o = orig[p.original], t = twin[p.twin];\n  if (!o || !t || t.privacyStatus === 'public') continue;\n  const base = { privacyStatus: 'private', selfDeclaredMadeForKids: true, containsSyntheticMedia: false };\n  if (o.privacyStatus === 'public') out.push({ json: { id: p.id, video: p.twin, status: { ...base, privacyStatus: 'public' }, why: 'original is live, twin published now' } });\n  else if (o.publishAt && o.publishAt !== t.publishAt && Date.parse(o.publishAt) > Date.now() + 5 * 60e3)\n    out.push({ json: { id: p.id, video: p.twin, status: { ...base, publishAt: o.publishAt }, why: 'scheduled for ' + o.publishAt + ' like the original' } });\n}\nreturn out;\n"
+      },
+      "id": "e3b9441c-8fa5-4339-a8c3-729355332cb8",
+      "name": "What to change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "options": {},
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "status"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.video, status: $json.status }) }}"
+      },
+      "id": "01207b56-c4d9-4b57-af54-43975c8f5d2c",
+      "name": "Set twin status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "Ir02ranGMU1cDuqk",
+          "name": "GAD · YouTube (Gullu Aur Dost)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ '[GAD] 🗓 ' + $('What to change').item.json.id + ': ' + $('What to change').item.json.why }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "ddddb33c-76dd-463f-acbb-92b4b8c22292",
+      "name": "Tell me",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "riCGUYsdP7ASsKu7",
+          "name": "ALL · Telegram (approvals and alerts)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every hour": {
+      "main": [
+        [
+          {
+            "node": "Read GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read GAD": {
+      "main": [
+        [
+          {
+            "node": "Read GAF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read GAF": {
+      "main": [
+        [
+          {
+            "node": "Pairs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pairs": {
+      "main": [
+        [
+          {
+            "node": "Originals status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Originals status": {
+      "main": [
+        [
+          {
+            "node": "Twins status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twins status": {
+      "main": [
+        [
+          {
+            "node": "What to change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What to change": {
+      "main": [
+        [
+          {
+            "node": "Set twin status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set twin status": {
+      "main": [
+        [
+          {
+            "node": "Tell me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "pinData": {}
+}

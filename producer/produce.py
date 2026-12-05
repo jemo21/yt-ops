@@ -21,6 +21,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -646,6 +647,11 @@ def make_thumbnail(row, safe, style, work):
         cast = cast_portraits()
         refs = cast_refs(channel, prompt)
         art = work / f"thumb-art-{key}.png"
+        twin = re.search(r"pictures from ([\w\-]+)", str(row.get("notes", "")))
+        if not art.exists() and twin:  # a translated twin keeps the original's thumbnail picture
+            olds = sorted((OUT_DIR / "work" / twin.group(1)).glob("thumb-art-*.png"), key=lambda f: f.stat().st_mtime)
+            if olds:
+                shutil.copy2(olds[-1], art)
         if not art.exists():
             gemini_image(f"{thumbs.KIDS_THUMB_STYLE}. {expand_cast(prompt)}", "16:9", art, THUMB_MODEL, refs)
         thumbs.design(art, thumb, words, channel, row.get("format", "long"),
@@ -740,6 +746,24 @@ def compile_episodes(row):
     }
 
 
+def copy_pictures(src_id, work, count):
+    """Hindi twins reuse the English video's approved pictures and motion shots, scene by scene.
+    Only what the twin does not have yet is copied, so a redrawn twin scene is kept."""
+    src = OUT_DIR / "work" / src_id
+    if not (src / "scene_000.png").exists():
+        raise RuntimeError(f"pictures from {src_id}: that video has no pictures yet, render it first")
+    copied = 0
+    for i in range(count):
+        if (work / f"scene_{i:03}.png").exists():
+            continue
+        for f in [src / f"scene_{i:03}.png", src / f"scene_{i:03}.prompt.txt", src / f"motion_{i:03}.mp4",
+                  *src.glob(f"scene_{i:03}.qa-*.json")]:
+            if f.exists():
+                shutil.copy2(f, work / f.name)
+        copied += 1
+    log(f"pictures from {src_id}: {copied} scenes copied")
+
+
 def produce(row, skip_ai=False):
     """Produce one video. Returns dict with public URLs and local paths."""
     QA_STATS.clear(); QA_STATS.update(checked=0, skipped=0, failed_existing=0, enabled=bool(director.QA and director.ANTHROPIC_KEY))
@@ -766,6 +790,9 @@ def produce(row, skip_ai=False):
     scenes = row["scene_prompts"]
     if isinstance(scenes, str):
         scenes = json.loads(scenes)
+    twin = re.search(r"pictures from ([\w\-]+)", str(row.get("notes", "")))
+    if twin:  # a translated twin: same pictures as the original, new voice
+        copy_pictures(twin.group(1), work, len(scenes))
 
     problems = director.lint(scenes, fmt)
     if problems:
