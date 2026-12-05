@@ -601,9 +601,102 @@ def make_thumbnail(row, safe, style, work):
     return thumb
 
 
+def srt_shift(text, offset):
+    """Shift every timestamp in an SRT by `offset` seconds."""
+    def fmt(t):
+        ms = int(round(t * 1000))
+        return f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02},{ms % 1000:03}"
+
+    def parse(s):
+        hh, mm, rest = s.strip().split(":")
+        ss, ms = rest.split(",")
+        return int(hh) * 3600 + int(mm) * 60 + int(ss) + int(ms) / 1000
+
+    out = []
+    for line in text.splitlines():
+        if "-->" in line:
+            a, b = line.split("-->")
+            line = f"{fmt(parse(a) + offset)} --> {fmt(parse(b) + offset)}"
+        out.append(line)
+    return out
+
+
+def compile_episodes(row):
+    """A compilation row: scene_prompts is [{"compile": "<row id>"}, ...]. Joins those finished
+    videos end to end (no new pictures, voice or review), merges their caption tracks and
+    returns the chapter start times so the description can list them."""
+    rid = str(row["id"])
+    scenes = row["scene_prompts"]
+    if isinstance(scenes, str):
+        scenes = json.loads(scenes)
+    sources = [OUT_DIR / f"{str(sc['compile']).replace('_', '-')}.mp4" for sc in scenes]
+    missing = [s.name for s in sources if not s.exists()]
+    if missing:
+        raise ValueError("compilation: finished videos not found: " + ", ".join(missing))
+    safe = rid.replace("_", "-")
+    final = OUT_DIR / f"{safe}.mp4"
+    if final.exists():
+        backup = OUT_DIR / "backup"
+        backup.mkdir(exist_ok=True)
+        shutil.copy2(final, backup / f"{safe}-{int(final.stat().st_mtime)}.mp4")
+    listing = OUT_DIR / "work" / rid / "compile.txt"
+    listing.parent.mkdir(parents=True, exist_ok=True)
+    listing.write_text("".join(f"file '{s.resolve()}'\n" for s in sources))
+    try:  # the episodes share one encoding, so they join without re-encoding
+        run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
+             "-c", "copy", "-movflags", "+faststart", str(final)])
+    except Exception as e:
+        log(f"compilation: stream copy failed ({e}), re-encoding")
+        run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "160k",
+             "-movflags", "+faststart", str(final)])
+    chapters, srt_lines, offset, n = [], [], 0.0, 0
+    for s in sources:
+        chapters.append({"start": round(offset, 2), "source": s.stem})
+        cap = s.with_suffix(".srt")
+        if cap.exists():
+            lines = srt_shift(cap.read_text(encoding="utf-8"), offset)
+            for k, line in enumerate(lines):
+                if line.strip().isdigit() and k + 1 < len(lines) and "-->" in lines[k + 1]:
+                    n += 1  # renumber the cues across the whole compilation
+                    line = str(n)
+                srt_lines.append(line)
+            srt_lines.append("")
+        offset += media_duration(s)
+    captions_file = None
+    if srt_lines:
+        captions_file = OUT_DIR / f"{safe}.srt"
+        captions_file.write_text("\n".join(srt_lines), encoding="utf-8")
+    thumb = make_thumbnail(row, safe, row.get("style") or STYLES.get(row.get("channel", ""), ""),
+                           listing.parent)
+    log(f"row {rid}: compilation of {len(sources)} videos, {offset / 60:.1f} min")
+    return {
+        "id": rid,
+        "video_url": f"{PUBLIC_BASE_URL}/files/{final.name}",
+        "thumbnail_url": f"{PUBLIC_BASE_URL}/files/{thumb.name}" if thumb and thumb.exists() else "",
+        "video_path": str(final),
+        "thumbnail_path": str(thumb) if thumb and thumb.exists() else "",
+        "captions_url": f"{PUBLIC_BASE_URL}/files/{captions_file.name}" if captions_file else "",
+        "burned_captions": False,
+        "duration_sec": round(media_duration(final), 1),
+        "chapters": chapters,
+        "timing": "compilation",
+        "motion_shots": 0, "redrawn_by_reviewer": 0, "review_flags": [],
+        "picture_review": {"checked": 0, "skipped": 0, "failed_existing": 0, "enabled": False},
+    }
+
+
 def produce(row, skip_ai=False):
     """Produce one video. Returns dict with public URLs and local paths."""
     QA_STATS.clear(); QA_STATS.update(checked=0, skipped=0, failed_existing=0, enabled=bool(director.QA and director.ANTHROPIC_KEY))
+    scenes0 = row.get("scene_prompts")
+    if isinstance(scenes0, str):
+        try:
+            scenes0 = json.loads(scenes0)
+        except ValueError:
+            scenes0 = None
+    if scenes0 and all(isinstance(sc, dict) and "compile" in sc for sc in scenes0):
+        return compile_episodes(row)
     rid = str(row["id"])
     # "keep pictures" in the board notes: rebuild the video from the approved pictures, clips and voice
     # only (no drawing, no re-review) - for fixes such as captions that must not change approved art
