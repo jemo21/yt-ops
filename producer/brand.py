@@ -1,4 +1,6 @@
-"""Channel artwork for Gullu & Friends: profile picture, banner and video watermark.
+"""Channel artwork: profile picture, banner and video watermark, per channel code.
+
+GAF (Gullu & Friends) goes to data/files/brand/, GAD (Gullu Aur Dost) to data/files/brand/gad/.
 
 Made once by the producer at start-up (see app.py) into data/files/brand/, so the owner can
 download them from https://<domain>/files/brand/ and upload them in YouTube Studio.
@@ -16,6 +18,13 @@ SAFE_W, SAFE_H = 1546, 423  # the part every device shows
 TAGLINE = "Gentle bedtime stories for little ones"
 SCHEDULE = "New stories every Tuesday & Friday"
 
+# Per-channel words. Roman letters only: Pillow here has no Hindi text shaping.
+CHANNELS = {
+    "GAF": dict(sub="", brand="kids_en", title="Gullu & Friends", tagline=TAGLINE, schedule=SCHEDULE, ribbon=""),
+    "GAD": dict(sub="gad", brand="kids_hi", title="Gullu Aur Dost", tagline="Pyaari Hindi kahaniyan, chhote bachchon ke liye",
+                schedule="Nayi kahani har Ravivaar", ribbon="HINDI"),
+}
+
 BANNER_ART = (
     "Wide panoramic landscape for a children's bedtime-story channel banner. A calm village pond "
     "with big lotus leaves and pink lotus flowers, a giant friendly banyan tree on the far left and "
@@ -26,9 +35,20 @@ BANNER_ART = (
 )
 
 
-def profile(cast, dest):
-    """800x800 picture: Gullu, the series lead (YouTube shows it as a circle)."""
+def profile(cast, dest, ribbon="", brand="kids_en"):
+    """800x800 picture: Gullu, the series lead (YouTube shows it as a circle).
+    A ribbon (e.g. HINDI) is drawn low and centred so it stays inside the circle."""
     img = thumbs.cover(Image.open(cast["gullu"]).convert("RGB"), 800, 800)
+    if ribbon:
+        b = thumbs.BRAND[brand]
+        d = ImageDraw.Draw(img)
+        f = thumbs.font(84)
+        w = d.textlength(ribbon, font=f)
+        x0, y0 = (800 - w) / 2 - 44, 610
+        d.rounded_rectangle((x0, y0, x0 + w + 88, y0 + 120), radius=60, fill=b["badge_fill"],
+                            outline="white", width=8)
+        d.text((400, y0 + 60), ribbon, font=f, fill="white", anchor="mm",
+               stroke_width=4, stroke_fill=b["stroke"])
     img.save(dest, "PNG", optimize=True)
 
 
@@ -40,8 +60,9 @@ def watermark(cast, dest):
     out.save(dest, "PNG", optimize=True)
 
 
-def banner(art_path, cast, dest):
-    b = thumbs.BRAND["kids_en"]
+def banner(art_path, cast, dest, title="Gullu & Friends", tagline=TAGLINE, schedule=SCHEDULE, brand="kids_en"):
+    TAGLINE, SCHEDULE = tagline, schedule  # noqa: N806
+    b = thumbs.BRAND[brand]
     base = thumbs.cover(Image.open(art_path).convert("RGB"), BANNER_W, BANNER_H)
 
     # Soft band behind the safe area so the title reads on any sky.
@@ -75,11 +96,11 @@ def banner(art_path, cast, dest):
     scale = 1.0
     while scale > 0.5:  # shrink the words until all of them fit inside the safe area
         tf, gf = thumbs.font(int(140 * scale)), thumbs.font(int(58 * scale), b"Bold")
-        widest = max(d.textlength("Gullu & Friends", font=tf), d.textlength(TAGLINE, font=gf) + 6)
+        widest = max(d.textlength(title, font=tf), d.textlength(TAGLINE, font=gf) + 6)
         if tx + widest <= right:
             break
         scale -= 0.04
-    d.text((tx, top + int(20 * scale)), "Gullu & Friends", font=tf, fill=b["text"],
+    d.text((tx, top + int(20 * scale)), title, font=tf, fill=b["text"],
            stroke_width=int(12 * scale), stroke_fill=b["stroke"])
     d.text((tx + 6, top + int(210 * scale)), TAGLINE, font=gf,
            fill=b["accent"], stroke_width=int(6 * scale), stroke_fill=b["stroke"])
@@ -90,19 +111,24 @@ def banner(art_path, cast, dest):
 
 
 def make_all(out_dir, cast, draw_art):
-    """draw_art(prompt, aspect, dest) makes the banner background with the image model."""
-    out = Path(out_dir) / "brand"
-    out.mkdir(parents=True, exist_ok=True)
+    """draw_art(prompt, aspect, dest) makes the banner background with the image model.
+    The background is drawn once and shared by every channel."""
+    root = Path(out_dir) / "brand"
+    root.mkdir(parents=True, exist_ok=True)
     if not all(k in cast for k in ("gullu", "jugnu", "daadi")):
         return []
+    art = root / "banner-art.png"
     made = []
-    if not (out / "profile.png").exists():
-        profile(cast, out / "profile.png"); made.append("profile.png")
-    if not (out / "watermark.png").exists():
-        watermark(cast, out / "watermark.png"); made.append("watermark.png")
-    if not (out / "banner.png").exists():
-        art = out / "banner-art.png"
-        if not art.exists():
-            draw_art(BANNER_ART, "16:9", art)
-        banner(art, cast, out / "banner.png"); made.append("banner.png")
+    for code, c in CHANNELS.items():
+        out = root / c["sub"] if c["sub"] else root
+        out.mkdir(parents=True, exist_ok=True)
+        if not (out / "profile.png").exists():
+            profile(cast, out / "profile.png", c["ribbon"], c["brand"]); made.append(f"{code} profile.png")
+        if not (out / "watermark.png").exists():
+            watermark(cast, out / "watermark.png"); made.append(f"{code} watermark.png")
+        if not (out / "banner.png").exists():
+            if not art.exists():
+                draw_art(BANNER_ART, "16:9", art)
+            banner(art, cast, out / "banner.png", c["title"], c["tagline"], c["schedule"], c["brand"])
+            made.append(f"{code} banner.png")
     return made
