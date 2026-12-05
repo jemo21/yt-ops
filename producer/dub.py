@@ -47,9 +47,8 @@ def scene_durations(original_id):
     return durs
 
 
-def shorten(line, seconds, english):
-    """Ask Claude for a shorter way to say the same line, to fit a number of seconds."""
-    words = max(3, int(seconds * 2.4))
+def shorten(line, words, english):
+    """Ask Claude for a shorter way to say the same line, in at most `words` Hindi words."""
     r = requests.post("https://api.anthropic.com/v1/messages", timeout=120, headers={
         "x-api-key": director.ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
         json={"model": director.QA_MODEL, "max_tokens": 400, "messages": [{"role": "user", "content": (
@@ -63,9 +62,19 @@ def shorten(line, seconds, english):
 
 
 def speak(line, fmt, dest):
-    if not dest.exists():
-        pr.tts_gemini(line, "hi", dest, style=STYLE.get(fmt, STYLE["long"]))
-    return pr.media_duration(dest)
+    """Speak one line and trim the silence the speech model leaves at both ends."""
+    trimmed = dest.with_name(dest.stem + "_t.wav")
+    if not trimmed.exists():
+        if not dest.exists():
+            pr.tts_gemini(line, "hi", dest, style=STYLE.get(fmt, STYLE["long"]))
+        pr.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(dest), "-af",
+                "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,"
+                "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08,areverse",
+                "-ar", "44100", "-ac", "1", str(trimmed)])
+    return trimmed, pr.media_duration(trimmed)
+
+
+DRIFT = 0.8   # a line may run this far into the next picture, if the next line has room to catch up
 
 
 def make_dub(row):
@@ -80,41 +89,60 @@ def make_dub(row):
         raise RuntimeError(f"dub: {len(scenes)} lines but the original has {len(durs)} pictures")
     work = pr.OUT_DIR / "work" / rid / "dub"
     work.mkdir(parents=True, exist_ok=True)
+    total = sum(durs)
+    starts = [sum(durs[:i]) for i in range(len(durs))]
 
-    blocks, said, report = [], [], []
+    pieces, said, report, cursor = [], [], [], 0.0
     for i, (sc, dur) in enumerate(zip(scenes, durs)):
-        lead = LEAD if i == 0 else 0.0
-        room = dur - lead - MIN_GAP
-        line = sc["say"].strip()
-        tempo = 1.0
+        start = max(starts[i] + (LEAD if i == 0 else 0.0), cursor + 0.12)
+        last = i == len(scenes) - 1
+        deadline = (total - 0.3) if last else (starts[i] + dur - MIN_GAP + DRIFT)
+        room = deadline - start
+        line, original_line = sc["say"].strip(), sc["say"].strip()
         for attempt in range(3):
             key = hashlib.sha1(f"{line}|{fmt}|{pr.GEMINI_TTS_VOICE}".encode()).hexdigest()[:10]
-            mp3 = work / f"line_{i:03}_{key}.mp3"
-            speech = speak(line, fmt, mp3)
+            clip, speech = speak(line, fmt, work / f"line_{i:03}_{key}.mp3")
             tempo = speech / room if room > 0 else 9
             if tempo <= MAX_TEMPO or (attempt == 2 and tempo <= HARD_TEMPO):
                 break
-            if attempt < 2:
-                line = shorten(line, room, sc.get("en", ""))
+            if attempt < 2:  # aim a little under the room, measured from this voice's own pace
+                words = max(3, int(len(line.split()) * (room * MAX_TEMPO) / speech * (0.92 if attempt == 0 else 0.8)))
+                line = shorten(line, words, sc.get("en", ""))
         if tempo > HARD_TEMPO:
             raise RuntimeError(f"dub: scene {i} still too long after shortening ({tempo:.2f}x): {line}")
         tempo = max(1.0, tempo)
-        speech_out = speech / tempo
-        wav = work / f"block_{i:03}_{key}_{int(dur * 1000)}.wav"
-        if not wav.exists():
-            pr.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3), "-af",
-                    f"atempo={tempo:.4f},adelay={int(lead * 1000)}:all=1,apad=whole_dur={dur:.3f}",
-                    "-ar", "44100", "-ac", "1", "-t", f"{dur:.3f}", str(wav)])
-        blocks.append(wav)
-        said.append((line, lead, speech_out, dur))
+        out = work / f"fit_{i:03}_{key}_{int(tempo * 1000)}.wav"
+        if not out.exists():
+            pr.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(clip), "-af", f"atempo={tempo:.4f}",
+                    "-ar", "44100", "-ac", "1", str(out)])
+        length = pr.media_duration(out)
+        pieces.append((start, out))
+        said.append((line, start, length))
+        cursor = start + length
         report.append({"scene": i, "seconds": round(dur, 2), "tempo": round(tempo, 2),
-                       "shortened": line != sc["say"].strip()})
+                       "late_by": round(max(0.0, start - starts[i] - (LEAD if i == 0 else 0)), 2),
+                       "shortened": line != original_line})
 
+    # lay the lines on a silent timeline exactly as long as the video
+    parts, pos, n = [], 0.0, 0
+    listing = work / "timeline.txt"
+    for start, clip in pieces:
+        gap = start - pos
+        if gap > 0.001:
+            sil = work / f"sil_{n:03}_{int(gap * 1000)}.wav"
+            pr.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
+                    "-t", f"{gap:.3f}", str(sil)])
+            parts.append(sil)
+            n += 1
+        parts.append(clip)
+        pos = start + pr.media_duration(clip)
+    listing.write_text("".join(f"file '{p.resolve()}'\n" for p in parts))
+    raw = work / "voice-raw.wav"
+    pr.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(raw)])
     voice = work / "voice.wav"
-    listing = work / "blocks.txt"
-    listing.write_text("".join(f"file '{b.resolve()}'\n" for b in blocks))
-    pr.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),
-            "-c", "copy", str(voice)])
+    pr.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-af", f"apad=whole_dur={total:.3f}",
+            "-t", f"{total:.3f}", str(voice)])
+
 
     safe = rid.replace("_", "-")
     track = pr.OUT_DIR / f"{safe}-hindi-audio.mp3"
@@ -127,18 +155,17 @@ def make_dub(row):
         pr.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice), "-b:a", "192k", str(track)])
 
     # captions in Hindi, timed inside each line
-    lines, n, start = [], 1, 0.0
-    for line, lead, speech, dur in said:
+    lines, n = [], 1
+    for line, start, speech in said:
         words = line.split()
         chunks = [" ".join(words[k:k + 7]) for k in range(0, len(words), 7)] or [""]
-        total = sum(len(c) for c in chunks) or 1
-        t = start + lead
+        chars = sum(len(c) for c in chunks) or 1
+        t = start
         for c in chunks:
-            d = speech * len(c) / total
+            d = speech * len(c) / chars
             lines += [str(n), f"{pr._srt_time(t)} --> {pr._srt_time(t + d)}", c, ""]
             n += 1
             t += d
-        start += dur
     srt = pr.OUT_DIR / f"{safe}-hindi.srt"
     srt.write_text("\n".join(lines), encoding="utf-8")
 
