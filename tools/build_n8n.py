@@ -410,7 +410,7 @@ def build_publish(code_):
     w.add("Render & approve", "n8n-nodes-base.executeWorkflow", 1.2,
           {"source": "database", "workflowId": {"__rl": True, "value": RENDER_WF_ID, "mode": "id"},
            "options": {"waitForSubWorkflow": False}}, [660, 120])
-    w.chain(f"Read {code_}", "Pick a scripted row", "Render & approve")
+    w.chain("Every 2 hours", f"Read {code_}", "Pick a scripted row", "Render & approve")
 
     # ---- publish: upload approved videos to this channel ----
     code(w, "Pick approved rows", r"""
