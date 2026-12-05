@@ -158,46 +158,112 @@ def telegram(wf, name, text, pos):
                    "additionalFields": {"appendAttribution": False, "parse_mode": "HTML"}}, pos)
 
 
-# ======================= 01 Research and script =======================
-w = WF("01 Research and script")
+# ======================= Channels: the single source of truth =======================
+# Short code -> everything that differs per channel. The code is the sheet tab name, the workflow
+# name prefix and the Telegram tag. Add a channel = add one entry here and run this script.
+CHANNELS = {
+    "GAF": {"channel": "kids_en", "name": "Gullu & Friends", "lang": "en", "caption": "English",
+            "youtube": {"id": "2rQElvF91W9BSlk9", "name": "YouTube account 2"},
+            "playlists": {"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"}},
+    "GAD": {"channel": "kids_hi", "name": "Gullu Aur Dost", "lang": "hi", "caption": "Hindi",
+            "youtube": None,  # connect the Gullu Aur Dost YouTube login, then rebuild/patch
+            "playlists": None},
+    "TIN": {"channel": "gta", "name": "Things I Noticed", "lang": "en", "caption": "English",
+            "youtube": {"id": "OtYbO9YrVOZy3NcQ", "name": "YouTube account"},
+            "playlists": None},
+}
+CODE_OF = {v["channel"]: k for k, v in CHANNELS.items()}
+RENDER_WF_ID = "__ALL_RENDER_ID__"  # replaced with the real id when the workflows are imported
+
+
+def tab(name):
+    return {"__rl": True, "value": name, "mode": "name"}
+
+
+def sheets_read_tab(wf, name, tabname, pos, **extra):
+    return wf.add(name, "n8n-nodes-base.googleSheets", 4.5,
+                  {"operation": "read", "documentId": SHEET_DOC, "sheetName": tab(tabname),
+                   "options": {}}, pos, alwaysOutputData=True, **extra)
+
+
+def sheets_update_tab(wf, name, tabname, pos):
+    return wf.add(name, "n8n-nodes-base.googleSheets", 4.5,
+                  {"operation": "update", "documentId": SHEET_DOC, "sheetName": tab(tabname),
+                   "columns": {"mappingMode": "autoMapInputData", "value": {},
+                               "matchingColumns": ["id"]}, "options": {}}, pos)
+
+
+def sheets_append_tab(wf, name, tabname, pos):
+    return wf.add(name, "n8n-nodes-base.googleSheets", 4.5,
+                  {"operation": "append", "documentId": SHEET_DOC, "sheetName": tab(tabname),
+                   "columns": {"mappingMode": "autoMapInputData", "value": {}}, "options": {}}, pos)
+
+
+def use_youtube(wf, cred):
+    """Point every YouTube node of a workflow at one channel's login (None = leave unset)."""
+    for n in wf.nodes:
+        uses = n["type"] == "n8n-nodes-base.youTube" or n["parameters"].get("nodeCredentialType") == "youTubeOAuth2Api"
+        if uses:
+            n["_youtube"] = cred
+
+
+_attach = attach_creds
+def attach_creds(node):  # noqa: F811  per-channel YouTube login wins over the default
+    _attach(node)
+    if "_youtube" in node:
+        cred = node.pop("_youtube")
+        if cred:
+            node["credentials"] = {"youTubeOAuth2Api": cred}
+        else:
+            node.pop("credentials", None)
+
+
+# ======================= ALL · 01 Scripts =======================
+w = WF("ALL · 01 Scripts")
 w.add("Daily 6 am IST", "n8n-nodes-base.scheduleTrigger", 1.2,
       {"rule": {"interval": [{"field": "cronExpression", "expression": "0 6 * * *"}]}}, [0, 300])
-sheets_read(w, "Read past videos", [220, 300])
-http(w, "List gameplay clips", [330, 480], "GET", "http://producer:8000/clips",
+x = 220
+for code_ in CHANNELS:
+    sheets_read_tab(w, f"Read {code_}", code_, [x, 300], executeOnce=True)
+    x += 160
+http(w, "List gameplay clips", [x, 480], "GET", "http://producer:8000/clips",
      headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")], executeOnce=True)
 
 BUILD_JOBS = r"""
-// Decide what to write today (for tomorrow's posts) and collect past titles.
-const past = $('Read past videos').all().map(i => i.json).filter(r => r.title);
+// Decide what to write today (for tomorrow's posts) and collect past titles per channel.
+const CODES = """ + json.dumps({k: v["channel"] for k, v in CHANNELS.items()}) + r""";
+const past = {};
+for (const [code, ch] of Object.entries(CODES)) {
+  past[ch] = $('Read ' + code).all().map(i => i.json).filter(r => r.title).map(r => r.title);
+}
 const clips = ($('List gameplay clips').first().json.clips || []);
 const clipText = clips.map(c => `- ${c.file}${c.note ? ': ' + c.note : ''}`).join('\n');
-const recent = (ch) => past.filter(r => r.channel === ch).slice(-30).map(r => r.title);
 const tomorrow = new Date(Date.now() + 864e5).getDay(); // 0 Sun ... 6 Sat
 const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
 
-// Edit this table to change channels and frequency.
+// Weekly plan per channel. Edit here to change what is written and when.
 const channels = [
-  { channel: 'gta', language: 'en', query: 'GTA 6', enabled: true,
+  { code: 'TIN', channel: 'gta', language: 'en', query: 'GTA 6', enabled: true,
     formats: ['short', ...([3, 6].includes(tomorrow) ? ['long'] : [])] },
-  { channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,
+  { code: 'GAF', channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,
     formats: [...([2, 5].includes(tomorrow) ? ['long'] : []), ...([1, 3, 5].includes(tomorrow) ? ['short'] : [])] },
-  { channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: true, // Gullu Aur Dost: 1 episode + 2 Shorts a week
+  { code: 'GAD', channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: true, // 1 episode + 2 Shorts a week
     formats: [...([0].includes(tomorrow) ? ['long'] : []), ...([2, 4].includes(tomorrow) ? ['short'] : [])] },
 ];
 return channels.filter(c => c.enabled && c.formats.length)
   .filter(c => c.channel !== 'gta' || clips.length > 0)  // no footage, no GTA scripts
-  .map(c => ({ json: { ...c, publishedAfter: weekAgo, past_titles: recent(c.channel),
+  .map(c => ({ json: { ...c, publishedAfter: weekAgo, past_titles: (past[c.channel] || []).slice(-30),
                        clips: c.channel === 'gta' ? clipText : '' } }));
 """
-code(w, "Build channel jobs", BUILD_JOBS, [440, 300])
-
-http(w, "YouTube: what is trending", [660, 300], "GET",
+code(w, "Build channel jobs", BUILD_JOBS, [x + 160, 300])
+http(w, "YouTube: what is trending", [x + 380, 300], "GET",
      "https://www.googleapis.com/youtube/v3/search",
      query=[("part", "snippet"), ("q", "={{ $json.query }}"), ("type", "video"),
             ("order", "viewCount"), ("maxResults", "20"),
             ("publishedAfter", "={{ $json.publishedAfter }}"),
             ("relevanceLanguage", "={{ $json.language }}")],
      cred="youTubeOAuth2Api")
+w.nodes[-1]["_youtube"] = CHANNELS["TIN"]["youtube"]  # search only; any channel's login works
 
 PACK = r"""
 const job = $('Build channel jobs').item.json;
@@ -208,17 +274,16 @@ const user = `Channel: ${job.channel}\nLanguage: ${job.language}\nWrite these vi
   (job.clips ? `\n\nOur recorded gameplay clips (write only about these):\n${job.clips}` : '');
 return { json: { ...job, user_prompt: user } };
 """
-code(w, "Pack trend context", PACK, [880, 300], each=True)
-
+code(w, "Pack trend context", PACK, [x + 600, 300], each=True)
 claude_body = "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 32000, system: " + \
     json.dumps(SCRIPT_PROMPT) + ", messages: [{ role: 'user', content: $json.user_prompt }] }) }}"
-http(w, "Claude: write scripts", [1100, 300], "POST", "https://api.anthropic.com/v1/messages",
-     headers=[("x-api-key", "={{ $env.ANTHROPIC_API_KEY }}"),
-              ("anthropic-version", "2023-06-01")],
+http(w, "Claude: write scripts", [x + 820, 300], "POST", "https://api.anthropic.com/v1/messages",
+     headers=[("x-api-key", "={{ $env.ANTHROPIC_API_KEY }}"), ("anthropic-version", "2023-06-01")],
      json_body=claude_body)
 
 PARSE = r"""
-// Turn Claude's JSON answer into one Sheet row per video.
+// Turn Claude's JSON answer into one Sheet row per video. Row ids start with the channel code.
+const CODE_OF = """ + json.dumps(CODE_OF) + r""";
 const out = [];
 for (const item of $input.all()) {
   const text = (item.json.content || []).map(c => c.text || '').join('');
@@ -226,8 +291,10 @@ for (const item of $input.all()) {
   let videos = [];
   try { videos = JSON.parse(text.slice(start, end + 1)); } catch (e) { continue; }
   for (const v of videos) {
+    const code = CODE_OF[v.channel] || 'ALL';
     out.push({ json: {
-      id: `${v.channel}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      tab: code,
+      id: `${code.toLowerCase()}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       status: 'Scripted', created: new Date().toISOString().slice(0, 10),
       channel: v.channel, language: v.language, format: v.format, topic: v.topic,
       title: v.title, description: v.description, tags: v.tags,
@@ -236,103 +303,126 @@ for (const item of $input.all()) {
       scene_prompts: JSON.stringify(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,
       thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,
       synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',
-      youtube_id: '', instagram_id: '', notes: 'written by n8n'
+      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: 'written by n8n'
     }});
   }
 }
 return out;
 """
-code(w, "Parse scripts into rows", PARSE, [1320, 300])
-w.add("Add rows to board", "n8n-nodes-base.googleSheets", 4.5,
-      {"operation": "append", "documentId": SHEET_DOC, "sheetName": SHEET_TAB,
-       "columns": {"mappingMode": "autoMapInputData", "value": {}}, "options": {}}, [1540, 300])
-code(w, "Count", "return [{ json: { n: $input.all().length } }];", [1760, 300])
-telegram(w, "Tell me", "={{ '📝 ' + $json.n + ' new scripts are on the board.' }}", [1980, 300])
-w.chain("Daily 6 am IST", "Read past videos", "List gameplay clips", "Build channel jobs", "YouTube: what is trending",
-        "Pack trend context", "Claude: write scripts", "Parse scripts into rows",
-        "Add rows to board", "Count", "Tell me")
-w.dump(KIT / "n8n/01_research_and_script.json")
+code(w, "Parse scripts into rows", PARSE, [x + 1040, 300])
+y = 120
+for code_ in CHANNELS:
+    code(w, f"Rows for {code_}", "return $input.all().filter(i => i.json.tab === '" + code_ +
+         "').map(i => { const { tab, ...row } = i.json; return { json: row }; });", [x + 1260, y])
+    sheets_append_tab(w, f"Add to {code_}", code_, [x + 1480, y])
+    w.link("Parse scripts into rows", f"Rows for {code_}")
+    w.link(f"Rows for {code_}", f"Add to {code_}")
+    y += 180
+code(w, "Count", r"""
+const n = {}; for (const i of $('Parse scripts into rows').all()) n[i.json.tab] = (n[i.json.tab] || 0) + 1;
+const parts = Object.entries(n).map(([k, v]) => `[${k}] ${v}`);
+return [{ json: { text: parts.length ? '📝 New scripts on the board: ' + parts.join(', ') : '📝 No scripts due today.' } }];
+""", [x + 1260, y + 60])
+telegram(w, "Tell me", "={{ $json.text }}", [x + 1480, y + 60])
+w.link("Parse scripts into rows", "Count")
+w.link("Count", "Tell me")
+reads = [f"Read {c}" for c in CHANNELS]
+w.chain("Daily 6 am IST", *reads, "List gameplay clips", "Build channel jobs", "YouTube: what is trending",
+        "Pack trend context", "Claude: write scripts", "Parse scripts into rows")
+w.dump(KIT / "n8n/ALL_01_scripts.json")
 
-def build02(label, fname, chans, playlists=None):
-    # ======================= 02 Produce, approve, publish =======================
-    w = WF(f"02 Produce, approve, publish ({label})")
+
+# ======================= ALL · Render & approve (shared, called by each channel) =======================
+# Input: one board row plus "tab" (the channel code). Renders it, asks for approval on Telegram and
+# writes every step back to that channel's tab. Each call is its own run, so each video gets its
+# own approval message.
+w = WF("ALL · Render & approve")
+w.add("Render request", "n8n-nodes-base.executeWorkflowTrigger", 1.1, {"inputSource": "passthrough"}, [0, 300])
+REQ = "$('Render request').first().json"
+TABX = {"__rl": True, "value": "={{ " + REQ + ".tab }}", "mode": "name"}
+def upd(name, pos):
+    return w.add(name, "n8n-nodes-base.googleSheets", 4.5,
+                 {"operation": "update", "documentId": SHEET_DOC, "sheetName": TABX,
+                  "columns": {"mappingMode": "autoMapInputData", "value": {}, "matchingColumns": ["id"]},
+                  "options": {}}, pos)
+http(w, "Producer: start render", [220, 300], "POST", "http://producer:8000/produce",
+     headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")],
+     json_body="={{ JSON.stringify((({ tab, row_number, ...r }) => ({ ...r, scene_prompts: JSON.parse(r.scene_prompts) }))($json)) }}")
+code(w, "Mark rendering", "return { json: { id: " + REQ + ".id, status: 'Rendering', job_id: $json.job_id } };", [440, 300], each=True)
+upd("Board: rendering", [660, 300])
+w.add("Wait 4 min", "n8n-nodes-base.wait", 1.1, {"amount": 4, "unit": "minutes"}, [880, 300], webhookId=str(uuid.uuid4()))
+http(w, "Producer: check job", [1100, 300], "GET", "=http://producer:8000/jobs/{{ $json.job_id }}",
+     headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")])
+code(w, "Keep job id", r"""
+const prev = $('Wait 4 min').item.json;
+return { json: { ...$json, id: prev.id, job_id: prev.job_id } };
+""", [1320, 300], each=True)
+if_node(w, "Done?", "={{ $json.status }}", "equals", "done", [1540, 300])
+if_node(w, "Error?", "={{ $json.status }}", "equals", "error", [1760, 440])
+code(w, "Mark error", "return { json: { id: $json.id, status: 'Error', notes: $json.error } };", [1980, 380], each=True)
+upd("Board: error", [2200, 380])
+telegram(w, "Error alert", "={{ '[' + " + REQ + ".tab + '] ⚠️ Render failed for ' + $json.id + '. Reason is in the notes column.' }}", [2420, 380])
+code(w, "Mark review", r"""
+return { json: { id: $json.id, status: 'Review', video_url: $json.result.video_url,
+  thumbnail_url: $json.result.thumbnail_url } };
+""", [1760, 180], each=True)
+upd("Board: review", [1980, 180])
+w.add("Telegram: approve?", "n8n-nodes-base.telegram", 1.2,
+      {"operation": "sendAndWait", "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+       "message": "={{ '[' + " + REQ + ".tab + '] 🎬 Ready to review: ' + $json.id + '\\n' + $('Mark review').item.json.video_url + '\\nThumbnail: ' + $('Mark review').item.json.thumbnail_url + '\\n\\nWatch it fully. Approve to publish, Decline to redo.' }}",
+       "approvalOptions": {"values": {"approvalType": "double"}},
+       "options": {"appendAttribution": False,
+                   "limitWaitTime": {"values": {"limitType": "afterTimeInterval", "resumeAmount": 24, "resumeUnit": "hours"}}}},
+      [2200, 180], webhookId=str(uuid.uuid4()))
+code(w, "Approved or redo", r"""
+const id = $('Mark review').item.json.id;
+const answered = $json.data && typeof $json.data.approved === 'boolean';
+const ok = answered && $json.data.approved === true;
+// no answer within 24 hours: leave it in Review (not Redo) so it is never lost
+return { json: answered ? { id, status: ok ? 'Approved' : 'Redo', notes: ok ? 'approved on Telegram' : 'declined on Telegram' }
+                        : { id, status: 'Review', notes: 'approval request expired after 24 h; set Scripted to send it again' } };
+""", [2420, 180], each=True)
+upd("Board: decision", [2640, 180])
+w.chain("Render request", "Producer: start render", "Mark rendering", "Board: rendering", "Wait 4 min",
+        "Producer: check job", "Keep job id", "Done?")
+w.link("Done?", "Mark review", 0)
+w.link("Done?", "Error?", 1)
+w.link("Error?", "Mark error", 0)
+w.link("Error?", "Wait 4 min", 1)
+w.chain("Mark error", "Board: error", "Error alert")
+w.chain("Mark review", "Board: review", "Telegram: approve?", "Approved or redo", "Board: decision")
+w.dump(KIT / "n8n/ALL_render_approve.json")
+
+
+# ======================= <CODE> · 02 Publish (one small workflow per channel) =======================
+def build_publish(code_):
+    cfg = CHANNELS[code_]
+    w = WF(f"{code_} · 02 Publish")
     w.add("Every 2 hours", "n8n-nodes-base.scheduleTrigger", 1.2,
           {"rule": {"interval": [{"field": "hours", "hoursInterval": 2}]}}, [0, 300])
-    sheets_read(w, "Read board", [220, 300])
+    sheets_read_tab(w, f"Read {code_}", code_, [220, 300])
 
-    # ---- produce branch ----
-    code(w, "Pick 2 scripted rows", (r"""
-    const MY_CHANNELS = """ + json.dumps(chans) + r"""; // one copy of this workflow per YouTube channel
-    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Scripted' && MY_CHANNELS.includes(r.channel));
-    return rows.slice(0, 1).map(r => ({ json: r })); // one per run: Telegram send-and-wait asks only once per run
-    """), [440, 120])
-    http(w, "Producer: start render", [660, 120], "POST", "http://producer:8000/produce",
-         headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")],
-         json_body="={{ JSON.stringify({ ...$json, scene_prompts: JSON.parse($json.scene_prompts) }) }}")
-    code(w, "Mark rendering", r"""
-    const row = $('Pick 2 scripted rows').item.json;
-    return { json: { id: row.id, status: 'Rendering', job_id: $json.job_id } };
-    """, [880, 120], each=True)
-    sheets_update(w, "Board: rendering", [1100, 120])
-    w.add("Wait 4 min", "n8n-nodes-base.wait", 1.1, {"amount": 4, "unit": "minutes"}, [1320, 120],
-          webhookId=str(uuid.uuid4()))
-    http(w, "Producer: check job", [1540, 120], "GET",
-         "=http://producer:8000/jobs/{{ $json.job_id }}",
-         headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")])
-    code(w, "Keep job id", r"""
-    const prev = $('Wait 4 min').item.json;
-    return { json: { ...$json, id: prev.id, job_id: prev.job_id } };
-    """, [1760, 120], each=True)
-    if_node(w, "Done?", "={{ $json.status }}", "equals", "done", [1980, 120])
-    if_node(w, "Error?", "={{ $json.status }}", "equals", "error", [2200, 260])
-    code(w, "Mark error", r"""
-    return { json: { id: $json.id, status: 'Error', notes: $json.error } };
-    """, [2420, 200], each=True)
-    sheets_update(w, "Board: error", [2640, 200])
-    telegram(w, "Error alert", "={{ '⚠️ Render failed for ' + $json.id + '. Reason is in the notes column.' }}", [2860, 200])
-    code(w, "Mark review", r"""
-    return { json: { id: $json.id, status: 'Review', video_url: $json.result.video_url,
-      thumbnail_url: $json.result.thumbnail_url } };
-    """, [2200, 0], each=True)
-    sheets_update(w, "Board: review", [2420, 0])
-    w.add("Telegram: approve?", "n8n-nodes-base.telegram", 1.2,
-          {"operation": "sendAndWait", "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
-           "message": "={{ '🎬 Ready to review: ' + $json.id.replace(/_/g, '\\\\_') + '\\n' + $('Mark review').item.json.video_url + '\\nThumbnail: ' + $('Mark review').item.json.thumbnail_url + '\\n\\nWatch it fully. Approve to publish, Decline to redo.' }}",
-           "approvalOptions": {"values": {"approvalType": "double"}},
-           "options": {"appendAttribution": False,
-                       "limitWaitTime": {"values": {"limitType": "afterTimeInterval",
-                                                     "resumeAmount": 24, "resumeUnit": "hours"}}}},
-          [2640, 0], webhookId=str(uuid.uuid4()))
-    code(w, "Approved or redo", r"""
-    const id = $('Mark review').item.json.id;
-    const ok = $json.data && $json.data.approved === true;
-    return { json: { id, status: ok ? 'Approved' : 'Redo', notes: ok ? 'approved on Telegram' : 'declined on Telegram' } };
-    """, [2860, 0], each=True)
-    sheets_update(w, "Board: decision", [3080, 0])
+    # ---- render: hand one scripted video to the shared workflow ----
+    code(w, "Pick a scripted row", r"""
+    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Scripted');
+    return rows.slice(0, 1).map(r => ({ json: { ...r, tab: '""" + code_ + r"""' } }));
+    """, [440, 120])
+    w.add("Render & approve", "n8n-nodes-base.executeWorkflow", 1.2,
+          {"source": "database", "workflowId": {"__rl": True, "value": RENDER_WF_ID, "mode": "id"},
+           "options": {"waitForSubWorkflow": False}}, [660, 120])
+    w.chain(f"Read {code_}", "Pick a scripted row", "Render & approve")
 
-    w.link("Every 2 hours", "Read board")
-    w.link("Read board", "Pick 2 scripted rows")
-    w.chain("Pick 2 scripted rows", "Producer: start render", "Mark rendering", "Board: rendering",
-            "Wait 4 min", "Producer: check job", "Keep job id", "Done?")
-    w.link("Done?", "Mark review", 0)
-    w.link("Done?", "Error?", 1)
-    w.link("Error?", "Mark error", 0)
-    w.link("Error?", "Wait 4 min", 1)  # still running -> wait again
-    w.chain("Mark error", "Board: error", "Error alert")
-    w.chain("Mark review", "Board: review", "Telegram: approve?", "Approved or redo", "Board: decision")
-
-    # ---- publish branch ----
-    code(w, "Pick approved rows", (r"""
-    const MY_CHANNELS = """ + json.dumps(chans) + r"""; // one copy of this workflow per YouTube channel
-    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Approved' && !r.youtube_id && MY_CHANNELS.includes(r.channel)); // never upload twice
+    # ---- publish: upload approved videos to this channel ----
+    code(w, "Pick approved rows", r"""
+    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Approved' && !r.youtube_id); // never upload twice
     return rows.slice(0, 4).map(r => ({ json: r }));
-    """), [440, 560])
+    """, [440, 560])
     http(w, "Download video", [660, 560], "GET", "={{ $json.video_url }}", file_response=True)
     w.add("YouTube: upload", "n8n-nodes-base.youTube", 1,
           {"resource": "video", "operation": "upload",
            "title": "={{ $('Pick approved rows').item.json.title }}",
            "regionCode": "IN",
-           "categoryId": "={{ $('Pick approved rows').item.json.channel === 'gta' ? '20' : '1' }}",
+           "categoryId": "20" if cfg["channel"] == "gta" else "1",
            "binaryProperty": "data",
            "options": {
                "description": "={{ $('Pick approved rows').item.json.description }}",
@@ -342,37 +432,31 @@ def build02(label, fname, chans, playlists=None):
                "defaultLanguage": "={{ $('Pick approved rows').item.json.language }}",
                "notifySubscribers": True}},
           [880, 560])  # no retry: a failed-looking upload can still land, and a retry would duplicate it
-    http(w, "YouTube: set kids + AI flags", [1100, 560], "PUT",
-         "https://www.googleapis.com/youtube/v3/videos",
-         query=[("part", "status")], cred="youTubeOAuth2Api",
-         onError="continueRegularOutput",
+    http(w, "YouTube: set kids + AI flags", [1100, 560], "PUT", "https://www.googleapis.com/youtube/v3/videos",
+         query=[("part", "status")], cred="youTubeOAuth2Api", onError="continueRegularOutput",
          json_body="={{ JSON.stringify({ id: $('YouTube: upload').item.json.uploadId, status: { privacyStatus: $env.PUBLISH_MODE === 'public' ? 'public' : 'private', selfDeclaredMadeForKids: String($('Pick approved rows').item.json.made_for_kids).toLowerCase() === 'true', containsSyntheticMedia: String($('Pick approved rows').item.json.synthetic).toLowerCase() === 'true' } }) }}")
-    http(w, "Download thumbnail", [1320, 560], "GET",
-         "={{ $('Pick approved rows').item.json.thumbnail_url }}", file_response=True,
-         onError="continueRegularOutput")
-    http(w, "YouTube: set thumbnail", [1540, 560], "POST",
-         "https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
+    http(w, "Download thumbnail", [1320, 560], "GET", "={{ $('Pick approved rows').item.json.thumbnail_url }}",
+         file_response=True, onError="continueRegularOutput")
+    http(w, "YouTube: set thumbnail", [1540, 560], "POST", "https://www.googleapis.com/upload/youtube/v3/thumbnails/set",
          query=[("videoId", "={{ $('YouTube: upload').item.json.uploadId }}")],
          cred="youTubeOAuth2Api", binary_body="data", onError="continueRegularOutput")
-    if playlists:  # add each upload to the channel's playlist for its format
-        http(w, "YouTube: add to playlist", [1650, 680], "POST",
-             "https://www.googleapis.com/youtube/v3/playlistItems",
+    pls = cfg["playlists"]
+    if pls:
+        http(w, "YouTube: add to playlist", [1650, 680], "POST", "https://www.googleapis.com/youtube/v3/playlistItems",
              query=[("part", "snippet")], cred="youTubeOAuth2Api", onError="continueRegularOutput",
-             json_body="={{ JSON.stringify({ snippet: { playlistId: (" + json.dumps(playlists) +
-                       ")[$('Pick approved rows').item.json.format] || '" + playlists.get("long", "") +
+             json_body="={{ JSON.stringify({ snippet: { playlistId: (" + json.dumps(pls) +
+                       ")[$('Pick approved rows').item.json.format] || '" + pls.get("long", "") +
                        "', resourceId: { kind: 'youtube#video', videoId: $('YouTube: upload').item.json.uploadId } } }) }}")
-    # the exact script as a YouTube caption track (CC); the producer publishes it next to the video
     http(w, "Download captions", [1760, 760], "GET",
          "={{ $('Pick approved rows').item.json.video_url.replace(/\\.mp4$/, '.srt') }}",
          retry=False, onError="continueRegularOutput", text_response=True)
-    http(w, "YouTube: add captions", [1980, 760], "POST",
-         "https://www.googleapis.com/upload/youtube/v3/captions",
+    http(w, "YouTube: add captions", [1980, 760], "POST", "https://www.googleapis.com/upload/youtube/v3/captions",
          query=[("part", "snippet"), ("uploadType", "multipart")], cred="youTubeOAuth2Api",
          retry=False, onError="continueRegularOutput",
          raw_body=("multipart/related; boundary=ytopscaptions",
                    "={{ '--ytopscaptions\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n' + "
                    "JSON.stringify({ snippet: { videoId: $('YouTube: upload').item.json.uploadId, "
-                   "language: $('Pick approved rows').item.json.language || 'en', name: 'English', isDraft: false } }) + "
+                   "language: $('Pick approved rows').item.json.language || '" + cfg["lang"] + "', name: '" + cfg["caption"] + "', isDraft: false } }) + "
                    "'\\r\\n--ytopscaptions\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n' + "
                    "String($json.data || '') + '\\r\\n--ytopscaptions--' }}"))
     if_node(w, "Short and Instagram set up?", "={{ $('Pick approved rows').item.json.format === 'short' && !!$env.IG_USER_ID && $env.IG_USER_ID !== '0' }}", "true", None, [1760, 560], typ="boolean")
@@ -384,47 +468,66 @@ def build02(label, fname, chans, playlists=None):
       : `${r.title}\n${r.description}`;
     return { json: { video_url: r.video_url, caption } };
     """, [1980, 480], each=True)
-    http(w, "Instagram: create Reel", [2200, 480], "POST",
-         "=https://graph.facebook.com/v21.0/{{ $env.IG_USER_ID }}/media",
+    http(w, "Instagram: create Reel", [2200, 480], "POST", "=https://graph.facebook.com/v21.0/{{ $env.IG_USER_ID }}/media",
          query=[("media_type", "REELS"), ("video_url", "={{ $json.video_url }}"),
-                ("caption", "={{ $json.caption }}"), ("share_to_feed", "true")],
-         cred="facebookGraphApi")
-    w.add("Wait 90 sec", "n8n-nodes-base.wait", 1.1, {"amount": 90, "unit": "seconds"}, [2420, 480],
-          webhookId=str(uuid.uuid4()))
-    http(w, "Instagram: publish Reel", [2640, 480], "POST",
-         "=https://graph.facebook.com/v21.0/{{ $env.IG_USER_ID }}/media_publish",
+                ("caption", "={{ $json.caption }}"), ("share_to_feed", "true")], cred="facebookGraphApi")
+    w.add("Wait 90 sec", "n8n-nodes-base.wait", 1.1, {"amount": 90, "unit": "seconds"}, [2420, 480], webhookId=str(uuid.uuid4()))
+    http(w, "Instagram: publish Reel", [2640, 480], "POST", "=https://graph.facebook.com/v21.0/{{ $env.IG_USER_ID }}/media_publish",
          query=[("creation_id", "={{ $json.id }}")], cred="facebookGraphApi")
     code(w, "Mark published", r"""
     const r = $('Pick approved rows').item.json;
     return { json: { id: r.id, status: 'Published', youtube_id: $('YouTube: upload').item.json.uploadId,
-      published: new Date().toISOString().slice(0, 16), notes: $env.PUBLISH_MODE === 'public' ? 'live' : 'uploaded private (test mode)' } };
+      published: new Date().toISOString().slice(0, 16), notes: $env.PUBLISH_MODE === 'public' ? 'live' : 'uploaded private (schedule it in Studio)' } };
     """, [2860, 600], each=True)
-    sheets_update(w, "Board: published", [3080, 600])
-    telegram(w, "Published alert",
-             "={{ '✅ Published ' + $json.id + ': https://youtu.be/' + $json.youtube_id }}", [3300, 600])
-
-    w.link("Read board", "Pick approved rows")
+    sheets_update_tab(w, "Board: published", code_, [3080, 600])
+    telegram(w, "Published alert", "={{ '[" + code_ + "] ✅ Uploaded ' + $json.id + ': https://youtu.be/' + $json.youtube_id }}", [3300, 600])
+    w.link(f"Read {code_}", "Pick approved rows")
     w.chain("Pick approved rows", "Download video", "YouTube: upload", "YouTube: set kids + AI flags",
-            "Download thumbnail", "YouTube: set thumbnail",
-            *(["YouTube: add to playlist"] if playlists else []), "Download captions",
-            "YouTube: add captions", "Short and Instagram set up?")
+            "Download thumbnail", "YouTube: set thumbnail", *(["YouTube: add to playlist"] if pls else []),
+            "Download captions", "YouTube: add captions", "Short and Instagram set up?")
     w.link("Short and Instagram set up?", "Instagram caption", 0)
     w.link("Short and Instagram set up?", "Mark published", 1)
-    w.chain("Instagram caption", "Instagram: create Reel", "Wait 90 sec", "Instagram: publish Reel",
-            "Mark published")
+    w.chain("Instagram caption", "Instagram: create Reel", "Wait 90 sec", "Instagram: publish Reel", "Mark published")
     w.chain("Mark published", "Board: published", "Published alert")
-    w.dump(KIT / f"n8n/{fname}")
+    use_youtube(w, cfg["youtube"])
+    w.dump(KIT / f"n8n/{code_}_02_publish.json")
 
-build02("GTA channel", "02a_produce_publish_gta.json", ["gta"])
-SKIP_YOUTUBE = True
-build02("kids channel", "02b_produce_publish_kids.json", ["kids_en"],
-        playlists={"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"})  # Bedtime Stories / Story Shorts
-build02("Hindi kids channel", "02c_produce_publish_kids_hi.json", ["kids_hi"])  # Gullu Aur Dost
-SKIP_YOUTUBE = False
-print("ok")
 
-# ======================= 03 Gameplay clips from Google Drive =======================
-w = WF("03 Copy gameplay clips from Google Drive")
+for c in CHANNELS:
+    build_publish(c)
+
+
+# ======================= ALL · 09 Archive =======================
+# Every Sunday: published videos older than 60 days move from each channel tab to ARCHIVE,
+# so the working tabs stay short. Deletes run bottom-up so row numbers stay correct.
+w = WF("ALL · 09 Archive")
+w.add("Sundays 3 am IST", "n8n-nodes-base.scheduleTrigger", 1.2,
+      {"rule": {"interval": [{"field": "cronExpression", "expression": "0 3 * * 0"}]}}, [0, 300])
+prev = "Sundays 3 am IST"
+y = 300
+for code_ in CHANNELS:
+    rd = sheets_read_tab(w, f"Read {code_}", code_, [220, y], executeOnce=True)
+    old = code(w, f"Old in {code_}", r"""
+    const cutoff = Date.now() - 60 * 864e5;
+    return $input.all().map(i => i.json)
+      .filter(r => r.status === 'Published' && r.published && Date.parse(r.published) < cutoff)
+      .sort((a, b) => b.row_number - a.row_number)
+      .map(r => ({ json: r }));
+    """, [440, y])
+    keep = code(w, f"Archive row {code_}", "const { row_number, ...r } = $json; return { json: { tab: '" + code_ + "', ...r } };", [660, y], each=True)
+    sheets_append_tab(w, f"Add to ARCHIVE {code_}", "ARCHIVE", [880, y])
+    w.add(f"Delete from {code_}", "n8n-nodes-base.googleSheets", 4.5,
+          {"operation": "delete", "documentId": SHEET_DOC, "sheetName": tab(code_), "toDelete": "rows",
+           "startIndex": "={{ $('Old in " + code_ + "').item.json.row_number }}", "numberToDelete": 1}, [1100, y])
+    w.link(prev, rd)
+    w.chain(rd, old, keep, f"Add to ARCHIVE {code_}", f"Delete from {code_}")
+    prev = rd
+    y += 200
+w.dump(KIT / "n8n/ALL_09_archive.json")
+
+
+# ======================= TIN · 03 Clips from Drive =======================
+w = WF("TIN · 03 Clips from Drive")
 w.add("New file in Drive folder", "n8n-nodes-base.googleDriveTrigger", 1,
       {"pollTimes": {"item": [{"mode": "everyHour"}]}, "triggerOn": "specificFolder",
        "folderToWatch": {"__rl": True, "value": "1IgcbuTtLsj5UU74A-cYHHDNRohlZYhRk", "mode": "id"}, "event": "fileCreated",
@@ -436,5 +539,5 @@ w.add("Save to clip bank", "n8n-nodes-base.readWriteFile", 1,
       {"operation": "write", "fileName": "=/data/clips/{{ $('New file in Drive folder').item.json.name }}",
        "dataPropertyName": "data", "options": {}}, [440, 300])
 w.chain("New file in Drive folder", "Download from Drive", "Save to clip bank")
-w.dump(KIT / "n8n/03_clips_from_drive.json")
-print("03 ok")
+w.dump(KIT / "n8n/TIN_03_clips_from_drive.json")
+print("ok")

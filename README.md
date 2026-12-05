@@ -2,18 +2,31 @@
 
 Goes with the "YouTube automation playbook" doc. Follow its Option A steps 1–6, using this kit.
 
+## Channel codes
+
+Every channel has a 3-letter code used everywhere: sheet tab, workflow name prefix, Telegram tag, row id prefix.
+
+| Code | Channel | Board `channel` value |
+| --- | --- | --- |
+| GAF | Gullu & Friends (English kids) | kids_en |
+| GAD | Gullu Aur Dost (Hindi kids) | kids_hi |
+| TIN | Things I Noticed (GTA) | gta |
+
+Shared pieces use **ALL**, one-off repair tools **TOOLS**. Channels, their YouTube logins and playlists live in one table, `CHANNELS` in `tools/build_n8n.py`; edit it and run the script to regenerate every workflow.
+
 ## What is inside
 
 | Path | What it is |
 | --- | --- |
 | `docker-compose.yml`, `Caddyfile`, `.env.example` | Server: n8n + producer + HTTPS |
 | `producer/` | Python service: images (Nano Banana), motion (Seedance), voice (ElevenLabs / Azure), captions (Whisper), render (FFmpeg), thumbnail |
-| `n8n/01_research_and_script.json` | Daily 6 am: trends → Claude scripts → Sheet |
-| `n8n/02a_produce_publish_gta.json` | Every 2 h: render → Telegram approval → YouTube + Instagram, GTA channel |
-| `n8n/02b_produce_publish_kids.json` | Same for the kids channel (copy it again for kids_hi in month 2 and change `MY_CHANNELS`) |
-| `content_board_template.csv` | Import into Google Sheets; name the tab `board`. Holds the first 4 Gullu & Friends episodes and 3 teaser Shorts, ready to produce |
+| `n8n/ALL_01_scripts.json` | **ALL · 01 Scripts**: daily 6 am, trends → Claude scripts → each channel's tab |
+| `n8n/ALL_render_approve.json` | **ALL · Render & approve**: shared; renders one video, asks on Telegram, writes back to the channel tab |
+| `n8n/<CODE>_02_publish.json` | **GAF / GAD / TIN · 02 Publish**: every 2 h; hands scripted rows to Render & approve, uploads approved ones with that channel's YouTube login |
+| `n8n/ALL_09_archive.json` | **ALL · 09 Archive**: Sundays; published rows older than 60 days move to the ARCHIVE tab |
+| `content_board_template.csv` | Import into Google Sheets; one tab per channel code (GAF, GAD, TIN) plus ARCHIVE. Holds the first 4 Gullu & Friends episodes and 3 teaser Shorts, ready to produce |
 | `GTA_SHOT_LIST.md` | What to record each week for the GTA channel |
-| `n8n/03_clips_from_drive.json` | Copies new clips from your Drive folder "GTA clips" to the server |
+| `n8n/TIN_03_clips_from_drive.json` | **TIN · 03 Clips from Drive**: copies new clips from your Drive folder "GTA clips" to the server |
 | `prompts/scriptwriter.md` | Channel rules + output format, shared by n8n and Claude |
 | `strategy.md` | Living strategy file; the weekly analyst updates it |
 | `claude-tasks/` | The 4 Claude scheduled task prompts (Option B) |

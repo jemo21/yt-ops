@@ -19,7 +19,7 @@ import requests
 from google.oauth2 import service_account
 from google.auth.transport.requests import Request
 
-TAB = "board"
+TAB = os.environ.get("BOARD_TAB", "GAF")  # one tab per channel: GAF, GAD, TIN (ARCHIVE holds old rows)
 COLUMNS = ["id", "status", "created", "channel", "language", "format", "topic", "title",
            "description", "tags", "script", "scene_prompts", "thumbnail_prompt",
            "thumbnail_text", "made_for_kids", "synthetic", "job_id", "video_url",

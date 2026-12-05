@@ -1,0 +1,570 @@
+{
+  "name": "ALL · 09 Archive",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 3 * * 0"
+            }
+          ]
+        }
+      },
+      "id": "312af58a-fa8b-4414-a1b0-54f8db701560",
+      "name": "Sundays 3 am IST",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "GAF",
+          "mode": "name"
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "ccd547f7-283d-4dd3-8b39-7600d2527dd7",
+      "name": "Read GAF",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        300
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n    const cutoff = Date.now() - 60 * 864e5;\n    return $input.all().map(i => i.json)\n      .filter(r => r.status === 'Published' && r.published && Date.parse(r.published) < cutoff)\n      .sort((a, b) => b.row_number - a.row_number)\n      .map(r => ({ json: r }));\n    "
+      },
+      "id": "02e6e8f2-519d-4ab6-9662-9daeb15e8d9e",
+      "name": "Old in GAF",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { row_number, ...r } = $json; return { json: { tab: 'GAF', ...r } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "8a66b4db-0903-431f-8cd1-53cfe7a55741",
+      "name": "Archive row GAF",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ARCHIVE",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "cf1678a4-eda5-4678-8571-28cc1a1c1a27",
+      "name": "Add to ARCHIVE GAF",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "GAF",
+          "mode": "name"
+        },
+        "toDelete": "rows",
+        "startIndex": "={{ $('Old in GAF').item.json.row_number }}",
+        "numberToDelete": 1,
+        "authentication": "oAuth2"
+      },
+      "id": "5e7826b7-054d-4533-b472-7dda30d70f4a",
+      "name": "Delete from GAF",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "GAD",
+          "mode": "name"
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "ff7fa101-4ee5-443c-be99-99c5dcd5d483",
+      "name": "Read GAD",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        500
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n    const cutoff = Date.now() - 60 * 864e5;\n    return $input.all().map(i => i.json)\n      .filter(r => r.status === 'Published' && r.published && Date.parse(r.published) < cutoff)\n      .sort((a, b) => b.row_number - a.row_number)\n      .map(r => ({ json: r }));\n    "
+      },
+      "id": "6437f6ba-ec40-4bc9-ba09-59a3d3d83f90",
+      "name": "Old in GAD",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { row_number, ...r } = $json; return { json: { tab: 'GAD', ...r } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "382e39c1-fdb6-4a00-abea-545101b6a209",
+      "name": "Archive row GAD",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ARCHIVE",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "fd462480-2673-49db-8682-6a5ff44177f8",
+      "name": "Add to ARCHIVE GAD",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        500
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "GAD",
+          "mode": "name"
+        },
+        "toDelete": "rows",
+        "startIndex": "={{ $('Old in GAD').item.json.row_number }}",
+        "numberToDelete": 1,
+        "authentication": "oAuth2"
+      },
+      "id": "79a724a0-8aed-40b5-aaa7-efff4debb5c9",
+      "name": "Delete from GAD",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        500
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "TIN",
+          "mode": "name"
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "e9bad3f3-a90c-4484-bfdc-0fad6a468dab",
+      "name": "Read TIN",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        700
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n    const cutoff = Date.now() - 60 * 864e5;\n    return $input.all().map(i => i.json)\n      .filter(r => r.status === 'Published' && r.published && Date.parse(r.published) < cutoff)\n      .sort((a, b) => b.row_number - a.row_number)\n      .map(r => ({ json: r }));\n    "
+      },
+      "id": "474c05c7-81e7-4a9d-8aa3-c88aa8873638",
+      "name": "Old in TIN",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { row_number, ...r } = $json; return { json: { tab: 'TIN', ...r } };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "22b90e2c-885c-426e-82e3-bb95e6f5be30",
+      "name": "Archive row TIN",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ARCHIVE",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {},
+        "authentication": "oAuth2"
+      },
+      "id": "8d28e0ad-1196-4cf7-8a5e-ef2b035cb3d3",
+      "name": "Add to ARCHIVE TIN",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        700
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "TIN",
+          "mode": "name"
+        },
+        "toDelete": "rows",
+        "startIndex": "={{ $('Old in TIN').item.json.row_number }}",
+        "numberToDelete": 1,
+        "authentication": "oAuth2"
+      },
+      "id": "7bf85323-dc5b-467f-be0d-81b6dddb8c24",
+      "name": "Delete from TIN",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        700
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "28VfHH4O8tTNKd3K",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Sundays 3 am IST": {
+      "main": [
+        [
+          {
+            "node": "Read GAF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read GAF": {
+      "main": [
+        [
+          {
+            "node": "Old in GAF",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Old in GAF": {
+      "main": [
+        [
+          {
+            "node": "Archive row GAF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive row GAF": {
+      "main": [
+        [
+          {
+            "node": "Add to ARCHIVE GAF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to ARCHIVE GAF": {
+      "main": [
+        [
+          {
+            "node": "Delete from GAF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read GAD": {
+      "main": [
+        [
+          {
+            "node": "Old in GAD",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read TIN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Old in GAD": {
+      "main": [
+        [
+          {
+            "node": "Archive row GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive row GAD": {
+      "main": [
+        [
+          {
+            "node": "Add to ARCHIVE GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to ARCHIVE GAD": {
+      "main": [
+        [
+          {
+            "node": "Delete from GAD",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read TIN": {
+      "main": [
+        [
+          {
+            "node": "Old in TIN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Old in TIN": {
+      "main": [
+        [
+          {
+            "node": "Archive row TIN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive row TIN": {
+      "main": [
+        [
+          {
+            "node": "Add to ARCHIVE TIN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to ARCHIVE TIN": {
+      "main": [
+        [
+          {
+            "node": "Delete from TIN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "active": false,
+  "pinData": {}
+}
