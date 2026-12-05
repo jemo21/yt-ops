@@ -181,8 +181,8 @@ const channels = [
     formats: ['short', ...([3, 6].includes(tomorrow) ? ['long'] : [])] },
   { channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,
     formats: [...([2, 5].includes(tomorrow) ? ['long'] : []), ...([1, 3, 5].includes(tomorrow) ? ['short'] : [])] },
-  { channel: 'kids_hi', language: 'hi', query: 'hindi moral story for kids', enabled: false, // switch on in month 2
-    formats: [...([0, 3].includes(tomorrow) ? ['long'] : []), ...([2, 4, 6].includes(tomorrow) ? ['short'] : [])] },
+  { channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: true, // Gullu Aur Dost: 1 episode + 2 Shorts a week
+    formats: [...([0].includes(tomorrow) ? ['long'] : []), ...([2, 4].includes(tomorrow) ? ['short'] : [])] },
 ];
 return channels.filter(c => c.enabled && c.formats.length)
   .filter(c => c.channel !== 'gta' || clips.length > 0)  // no footage, no GTA scripts
@@ -419,6 +419,7 @@ build02("GTA channel", "02a_produce_publish_gta.json", ["gta"])
 SKIP_YOUTUBE = True
 build02("kids channel", "02b_produce_publish_kids.json", ["kids_en"],
         playlists={"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"})  # Bedtime Stories / Story Shorts
+build02("Hindi kids channel", "02c_produce_publish_kids_hi.json", ["kids_hi"])  # Gullu Aur Dost
 SKIP_YOUTUBE = False
 print("ok")
 

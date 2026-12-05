@@ -261,6 +261,8 @@ def tts(text, language, dest, previous_text="", next_text=""):
             params={"output_format": "mp3_44100_128"},
             headers={"xi-api-key": ELEVEN_KEY},
             json=body, timeout=300)
+    elif not (AZURE_KEY and os.environ.get("TTS_HI", "gemini").lower() == "azure"):
+        return tts_gemini(text, language, dest, previous_text)
     else:
         voice = AZURE_VOICES[language]
         lang = "hi-IN" if language == "hi" else "ur-PK"
@@ -276,6 +278,51 @@ def tts(text, language, dest, previous_text="", next_text=""):
     r.raise_for_status()
     dest.write_bytes(r.content)
     return dest
+
+
+GEMINI_TTS_MODELS = [m.strip() for m in os.environ.get(
+    "GEMINI_TTS_MODELS", "gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts").split(",") if m.strip()]
+GEMINI_TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Sulafat")  # warm, gentle storyteller
+LANG_NAMES = {"hi": "simple, warm Hindi (Hindustani)", "ur": "simple, warm Urdu (Hindustani)"}
+
+
+def tts_gemini(text, language, dest, previous_text=""):
+    """Hindi/Urdu narration with Gemini's speech model, on the same Gemini key as the pictures.
+    It returns raw 24 kHz 16-bit mono PCM, which is turned into mp3 here."""
+    style = (f"Read this aloud in {LANG_NAMES.get(language, language)} like a loving grandmother telling a "
+             "bedtime story to a small child: calm, slow, soft and warm, with gentle expression. "
+             "Say exactly these words and nothing else:\n")
+    body = {"contents": [{"parts": [{"text": style + text}]}],
+            "generationConfig": {"responseModalities": ["AUDIO"],
+                                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {
+                                     "voiceName": GEMINI_TTS_VOICE}}}}}
+    last = None
+    for model in GEMINI_TTS_MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        for attempt in range(3):
+            r = requests.post(url, headers={"x-goog-api-key": GEMINI_KEY}, json=body, timeout=300)
+            if r.status_code == 402:
+                raise RuntimeError("Gemini billing: 402 Payment Required (top up or fix billing in Google AI Studio)")
+            if r.status_code in (429, 500, 503):
+                last = f"{model}: HTTP {r.status_code}"
+                time.sleep(5 * (attempt + 1))
+                continue
+            if r.status_code in (400, 404):  # model name not available on this key: try the next one
+                last = f"{model}: HTTP {r.status_code}"
+                break
+            r.raise_for_status()
+            parts = r.json()["candidates"][0]["content"]["parts"]
+            audio = next((p["inlineData"]["data"] for p in parts if "inlineData" in p), None)
+            if not audio:
+                last = f"{model}: no audio in reply"
+                continue
+            pcm = dest.with_suffix(".pcm")
+            pcm.write_bytes(base64.b64decode(audio))
+            run(["ffmpeg", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", str(pcm),
+                 "-b:a", "128k", str(dest)])
+            pcm.unlink(missing_ok=True)
+            return dest
+    raise RuntimeError(f"Gemini speech failed ({last})")
 
 
 def captions(audio, language, dest):

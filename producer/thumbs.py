@@ -43,7 +43,9 @@ BRAND = {
                 "badge_fill": (255, 107, 74), "tag_fill": (38, 166, 154),
                 "text": (255, 255, 255), "accent": (255, 214, 64), "stroke": (36, 22, 84)},
 }
-BRAND["kids_hi"] = BRAND["kids_en"]
+# Thumbnail words stay in Roman letters: Devanagari needs text shaping this renderer does not have.
+BRAND["kids_hi"] = dict(BRAND["kids_en"], badge="Gullu Aur Dost",
+                        tag={"long": "HINDI KAHANI", "short": "KAHANI SHORT"})
 
 
 def font(size, weight=b"ExtraBold"):
