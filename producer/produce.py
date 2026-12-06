@@ -150,6 +150,19 @@ def check_prompt(prompt):
 
 # ---------- generation ----------
 
+def gemini_parts(reply):
+    """The parts of Gemini's first candidate, or (None, reason) when the reply has no content
+    (blocked, stopped early, empty). Gemini does this now and then; callers retry."""
+    cands = reply.get("candidates") or []
+    if not cands:
+        fb = reply.get("promptFeedback", {})
+        return None, f"no candidates ({fb.get('blockReason', 'no reason given')})"
+    parts = (cands[0].get("content") or {}).get("parts")
+    if not parts:
+        return None, f"empty reply (finishReason {cands[0].get('finishReason', '?')})"
+    return parts, ""
+
+
 def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=(), size=None):
     """refs: image files the model should copy characters from (keeps the cast on-model)."""
     check_prompt(prompt)
@@ -163,16 +176,26 @@ def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=(), size=None):
             "generationConfig": {"responseModalities": ["IMAGE"],
                                  "imageConfig": {"aspectRatio": aspect, **({"imageSize": size} if size else {})}}}
     # key in a header, never in the URL: error messages quote the URL and travel to the board and Telegram
-    r = requests.post(url, headers={"x-goog-api-key": GEMINI_KEY}, json=body, timeout=180)
-    if r.status_code == 402:
-        raise RuntimeError("Gemini billing: 402 Payment Required (top up or fix billing in Google AI Studio)")
-    r.raise_for_status()
-    for part in r.json()["candidates"][0]["content"]["parts"]:
-        data = part.get("inlineData") or part.get("inline_data")
-        if data:
-            dest.write_bytes(base64.b64decode(data["data"]))
-            return dest
-    raise RuntimeError("Gemini returned no image")
+    why = ""
+    for attempt in range(3):
+        r = requests.post(url, headers={"x-goog-api-key": GEMINI_KEY}, json=body, timeout=180)
+        if r.status_code == 402:
+            raise RuntimeError("Gemini billing: 402 Payment Required (top up or fix billing in Google AI Studio)")
+        if r.status_code in (429, 500, 503):
+            why = f"HTTP {r.status_code}"
+            time.sleep(5 * (attempt + 1))
+            continue
+        r.raise_for_status()
+        parts, why = gemini_parts(r.json())
+        for part in parts or []:
+            data = part.get("inlineData") or part.get("inline_data")
+            if data:
+                dest.write_bytes(base64.b64decode(data["data"]))
+                return dest
+        why = why or "no image in reply"
+        log(f"Gemini image: {why}, retrying")
+        time.sleep(3)
+    raise RuntimeError(f"Gemini returned no image after 3 tries ({why})")
 
 
 def public_copy(image_path):
@@ -348,10 +371,12 @@ def tts_gemini(text, language, dest, previous_text="", style=None, voice=None):
                 last = f"{model}: HTTP {r.status_code}"
                 break
             r.raise_for_status()
-            parts = r.json()["candidates"][0]["content"]["parts"]
-            audio = next((p["inlineData"]["data"] for p in parts if "inlineData" in p), None)
+            parts, why = gemini_parts(r.json())
+            audio = next((p["inlineData"]["data"] for p in parts or [] if "inlineData" in p), None)
             if not audio:
-                last = f"{model}: no audio in reply"
+                last = f"{model}: {why or 'no audio in reply'}"
+                log(f"Gemini speech: {last}, retrying")
+                time.sleep(3)
                 continue
             pcm = dest.with_suffix(".pcm")
             pcm.write_bytes(base64.b64decode(audio))
