@@ -110,18 +110,24 @@ def banner(art_path, cast, dest, title="Gullu & Friends", tagline=TAGLINE, sched
     Image.alpha_composite(base.convert("RGBA"), layer).convert("RGB").save(dest, "PNG", optimize=True)
 
 
-# TIN (Things I Noticed): game history, Minecraft first (6 Dec 2026). Original voxel art, no game
-# characters, logos or text in the pictures; the words are drawn here.
+# TIN (Things I Noticed): a broad "things I noticed" channel (owner, 6 Dec 2026): games, AI & tech,
+# everyday observations and more. Clean, topic-neutral illustration; the words are drawn here.
+TIN_BRAND_VERSION = "v2"  # bump to redraw the TIN banner and profile picture
 TIN_BANNER_ART = (
-    "Wide cinematic panoramic landscape built entirely from small cubes, an original voxel-art world: on the far "
-    "left a cosy blocky cave entrance glowing with warm torchlight, on the far right blocky mountains and a "
-    "small glowing old computer on a rock, gentle sunset sky in teal, orange and violet. The whole middle third "
-    "is open sky and soft distant hills with no objects, leaving a wide calm band for a title. Clean stylised 3D "
-    "render, soft global illumination, rich colours. No people, no creatures, no text, no letters, no logos")
+    "Wide panoramic illustration for a curiosity channel about noticing details. Clean modern flat-3D "
+    "illustration with soft gradients, deep navy to teal background with gentle glowing particles. On the "
+    "far left, a large stylised magnifying glass whose lens gently enlarges a few small objects: a game "
+    "controller, a glowing computer chip, a coffee cup. On the far right, small floating everyday and tech "
+    "objects: a smartphone, a tiny city street corner with a lamp post, a pair of headphones, a leaf. The "
+    "whole middle third is calm empty background with no objects, leaving a wide band for a title. Friendly, "
+    "premium, uncluttered. No people, no text, no letters, no numbers, no logos, no brand names")
 TIN_PROFILE_ART = (
-    "Icon artwork: a big magnifying glass built from small cubes, its lens showing a tiny glowing blocky "
-    "landscape, centred on a plain deep teal background, clean stylised voxel 3D render, bold and simple so it "
-    "reads at small sizes. No people, no creatures, no text, no letters, no logos")
+    "App-icon style logo artwork: a single bold stylised magnifying glass, slightly tilted, its lens glowing "
+    "warm golden yellow with a small bright spark of light inside, on a plain deep navy-to-teal gradient "
+    "background. Clean modern flat-3D illustration, simple shapes, strong contrast, reads clearly at small "
+    "sizes. No people, no text, no letters, no logos")
+TIN_TAGLINE = "The details everyone else misses"
+TIN_TOPICS = "Games  ·  AI & Tech  ·  Everyday Life"
 
 
 def tin_banner(art_path, dest):
@@ -131,44 +137,44 @@ def tin_banner(art_path, dest):
     top = (BANNER_H - SAFE_H) // 2
     ImageDraw.Draw(band).rounded_rectangle(
         ((BANNER_W - SAFE_W) // 2 - 40, top - 30, (BANNER_W + SAFE_W) // 2 + 40, top + SAFE_H + 30),
-        radius=120, fill=150)
+        radius=120, fill=140)
     base = Image.composite(Image.new("RGB", base.size, b["stroke"]), base, band.filter(ImageFilter.GaussianBlur(60)))
     layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
     cx = BANNER_W // 2
-    title, tag, sched = ("Things I Noticed", "The true stories behind your favourite games",
-                         "Shorts daily  ·  Documentaries Wed & Sat  ·  Sleep videos Sunday")
+    title = "Things I Noticed"
     scale = 1.0
     while scale > 0.5:
-        tf, gf = thumbs.font(int(150 * scale)), thumbs.font(int(60 * scale), b"Bold")
-        if max(d.textlength(title, font=tf), d.textlength(tag, font=gf)) <= SAFE_W - 80:
+        tf, gf = thumbs.font(int(160 * scale)), thumbs.font(int(64 * scale), b"Bold")
+        if max(d.textlength(title, font=tf), d.textlength(TIN_TAGLINE, font=gf)) <= SAFE_W - 80:
             break
         scale -= 0.04
-    d.text((cx, top + int(95 * scale)), title, font=tf, fill=b["text"], anchor="mm",
+    d.text((cx, top + int(100 * scale)), title, font=tf, fill=b["text"], anchor="mm",
            stroke_width=int(12 * scale), stroke_fill=b["stroke"])
-    d.text((cx, top + int(225 * scale)), tag, font=gf, fill=b["accent"], anchor="mm",
+    d.text((cx, top + int(235 * scale)), TIN_TAGLINE, font=gf, fill=b["accent"], anchor="mm",
            stroke_width=int(6 * scale), stroke_fill=b["stroke"])
-    sf = thumbs.font(int(42 * scale), b"Bold")
-    w = d.textlength(sched, font=sf)
-    thumbs.pill(d, (cx - w / 2 - 30, top + int(300 * scale)), sched, sf, b["badge_fill"], pad=(30, 10))
+    sf = thumbs.font(int(44 * scale), b"Bold")
+    w = d.textlength(TIN_TOPICS, font=sf)
+    thumbs.pill(d, (cx - w / 2 - 30, top + int(305 * scale)), TIN_TOPICS, sf, (25, 118, 210), pad=(30, 10))
     Image.alpha_composite(base.convert("RGBA"), layer).convert("RGB").save(dest, "PNG", optimize=True)
 
 
 def make_tin(out_dir, draw_art):
     out = Path(out_dir) / "brand" / "tin"
     out.mkdir(parents=True, exist_ok=True)
+    v = TIN_BRAND_VERSION
     made = []
-    if not (out / "banner.png").exists():
-        art = out / "banner-art.png"
+    if not (out / f"banner-{v}.png").exists():
+        art = out / f"banner-art-{v}.png"
         if not art.exists():
             draw_art(TIN_BANNER_ART, "16:9", art)
-        tin_banner(art, out / "banner.png"); made.append("TIN banner.png")
-    if not (out / "profile.png").exists():
-        art = out / "profile-art.png"
+        tin_banner(art, out / f"banner-{v}.png"); made.append(f"TIN banner-{v}.png")
+    if not (out / f"profile-{v}.png").exists():
+        art = out / f"profile-art-{v}.png"
         if not art.exists():
             draw_art(TIN_PROFILE_ART, "1:1", art)
-        thumbs.cover(Image.open(art).convert("RGB"), 800, 800).save(out / "profile.png", "PNG", optimize=True)
-        made.append("TIN profile.png")
+        thumbs.cover(Image.open(art).convert("RGB"), 800, 800).save(out / f"profile-{v}.png", "PNG", optimize=True)
+        made.append(f"TIN profile-{v}.png")
     return made
 
 
