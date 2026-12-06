@@ -110,13 +110,80 @@ def banner(art_path, cast, dest, title="Gullu & Friends", tagline=TAGLINE, sched
     Image.alpha_composite(base.convert("RGBA"), layer).convert("RGB").save(dest, "PNG", optimize=True)
 
 
+# TIN (Things I Noticed): game history, Minecraft first (6 Dec 2026). Original voxel art, no game
+# characters, logos or text in the pictures; the words are drawn here.
+TIN_BANNER_ART = (
+    "Wide cinematic panoramic landscape built entirely from small cubes, an original voxel-art world: on the far "
+    "left a cosy blocky cave entrance glowing with warm torchlight, on the far right blocky mountains and a "
+    "small glowing old computer on a rock, gentle sunset sky in teal, orange and violet. The whole middle third "
+    "is open sky and soft distant hills with no objects, leaving a wide calm band for a title. Clean stylised 3D "
+    "render, soft global illumination, rich colours. No people, no creatures, no text, no letters, no logos")
+TIN_PROFILE_ART = (
+    "Icon artwork: a big magnifying glass built from small cubes, its lens showing a tiny glowing blocky "
+    "landscape, centred on a plain deep teal background, clean stylised voxel 3D render, bold and simple so it "
+    "reads at small sizes. No people, no creatures, no text, no letters, no logos")
+
+
+def tin_banner(art_path, dest):
+    b = thumbs.BRAND["gta"]
+    base = thumbs.cover(Image.open(art_path).convert("RGB"), BANNER_W, BANNER_H)
+    band = Image.new("L", (BANNER_W, BANNER_H), 0)
+    top = (BANNER_H - SAFE_H) // 2
+    ImageDraw.Draw(band).rounded_rectangle(
+        ((BANNER_W - SAFE_W) // 2 - 40, top - 30, (BANNER_W + SAFE_W) // 2 + 40, top + SAFE_H + 30),
+        radius=120, fill=150)
+    base = Image.composite(Image.new("RGB", base.size, b["stroke"]), base, band.filter(ImageFilter.GaussianBlur(60)))
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    cx = BANNER_W // 2
+    title, tag, sched = ("Things I Noticed", "The true stories behind your favourite games",
+                         "Shorts daily  ·  Documentaries Wed & Sat  ·  Sleep videos Sunday")
+    scale = 1.0
+    while scale > 0.5:
+        tf, gf = thumbs.font(int(150 * scale)), thumbs.font(int(60 * scale), b"Bold")
+        if max(d.textlength(title, font=tf), d.textlength(tag, font=gf)) <= SAFE_W - 80:
+            break
+        scale -= 0.04
+    d.text((cx, top + int(95 * scale)), title, font=tf, fill=b["text"], anchor="mm",
+           stroke_width=int(12 * scale), stroke_fill=b["stroke"])
+    d.text((cx, top + int(225 * scale)), tag, font=gf, fill=b["accent"], anchor="mm",
+           stroke_width=int(6 * scale), stroke_fill=b["stroke"])
+    sf = thumbs.font(int(42 * scale), b"Bold")
+    w = d.textlength(sched, font=sf)
+    thumbs.pill(d, (cx - w / 2 - 30, top + int(300 * scale)), sched, sf, b["badge_fill"], pad=(30, 10))
+    Image.alpha_composite(base.convert("RGBA"), layer).convert("RGB").save(dest, "PNG", optimize=True)
+
+
+def make_tin(out_dir, draw_art):
+    out = Path(out_dir) / "brand" / "tin"
+    out.mkdir(parents=True, exist_ok=True)
+    made = []
+    if not (out / "banner.png").exists():
+        art = out / "banner-art.png"
+        if not art.exists():
+            draw_art(TIN_BANNER_ART, "16:9", art)
+        tin_banner(art, out / "banner.png"); made.append("TIN banner.png")
+    if not (out / "profile.png").exists():
+        art = out / "profile-art.png"
+        if not art.exists():
+            draw_art(TIN_PROFILE_ART, "1:1", art)
+        thumbs.cover(Image.open(art).convert("RGB"), 800, 800).save(out / "profile.png", "PNG", optimize=True)
+        made.append("TIN profile.png")
+    return made
+
+
 def make_all(out_dir, cast, draw_art):
     """draw_art(prompt, aspect, dest) makes the banner background with the image model.
     The background is drawn once and shared by every channel."""
     root = Path(out_dir) / "brand"
     root.mkdir(parents=True, exist_ok=True)
+    try:
+        tin = make_tin(out_dir, draw_art)
+    except Exception as e:  # TIN art never blocks the kids artwork
+        print(f"[producer] TIN brand art failed: {e}", flush=True)
+        tin = []
     if not all(k in cast for k in ("gullu", "jugnu", "daadi")):
-        return []
+        return tin
     art = root / "banner-art.png"
     made = []
     for code, c in CHANNELS.items():
@@ -131,4 +198,4 @@ def make_all(out_dir, cast, draw_art):
                 draw_art(BANNER_ART, "16:9", art)
             banner(art, cast, out / "banner.png", c["title"], c["tagline"], c["schedule"], c["brand"])
             made.append(f"{code} banner.png")
-    return made
+    return made + tin
