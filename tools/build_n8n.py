@@ -172,7 +172,8 @@ CHANNELS = {
             "twin_of": "GAF", "renders_per_run": 3},
     "TIN": {"channel": "gta", "name": "Things I Noticed", "lang": "en", "caption": "English",
             "youtube": {"id": "OtYbO9YrVOZy3NcQ", "name": "TIN · YouTube (Things I Noticed)"},
-            "playlists": None},
+            # Minecraft series playlists (6 Dec 2026), filled by format
+            "playlists": {"long": "PLZ_cvOPTkYZI", "short": "PLGiJTpsXMLnc", "sleep": "PLWygUTqEB5UQ"}},
 }
 CODE_OF = {v["channel"]: k for k, v in CHANNELS.items()}
 TWIN_PROMPT = (KIT / "prompts/twin_hi.md").read_text()
