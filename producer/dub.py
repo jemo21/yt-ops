@@ -20,7 +20,8 @@ import director
 import produce as pr
 
 MAX_TEMPO = 1.15        # faster than this starts to sound hurried
-HARD_TEMPO = 1.30       # last resort after two shortenings
+HARD_TEMPO = 1.30       # last resort after every shortening
+AIM = (0.92, 0.82, 0.72, 0.62)   # each shortening aims at this share of the words that would just fit
 LEAD = 0.25             # the first line starts this far in, as in the original
 MIN_GAP = 0.15          # silence kept before the next picture
 
@@ -47,18 +48,32 @@ def scene_durations(original_id):
     return durs
 
 
-def shorten(line, words, english):
-    """Ask Claude for a shorter way to say the same line, in at most `words` Hindi words."""
+def _ask_claude(prompt):
     r = requests.post("https://api.anthropic.com/v1/messages", timeout=120, headers={
         "x-api-key": director.ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-        json={"model": director.QA_MODEL, "max_tokens": 400, "messages": [{"role": "user", "content": (
-            "This Hindi (Hindustani) line from a children's story is too long to say in the time its picture is "
-            f"on screen. Rewrite it in at most {words} Hindi words, in Devanagari, keeping the meaning, the names "
-            "and the warm tone. Simple words a small child knows. Reply with only the new line.\n"
-            f"English original: {english}\nHindi line: {line}")}]})
+        json={"model": director.QA_MODEL, "max_tokens": 400, "messages": [{"role": "user", "content": prompt}]})
     r.raise_for_status()
-    text = "".join(b.get("text", "") for b in r.json().get("content", [])).strip()
-    return text.strip('"').strip() or line
+    return "".join(b.get("text", "") for b in r.json().get("content", [])).strip().strip('"').strip()
+
+
+def shorten(line, words, english, seconds):
+    """Ask Claude for a shorter way to say the same line in at most `words` Hindi words.
+
+    Claude's word counts drift in Hindi (के, में, ने, है are words too), so the answer is counted
+    here and sent back once if it is over the limit."""
+    prompt = (
+        "This Hindi (Hindustani) line from a children's story is too long to say in the time its picture is "
+        f"on screen ({seconds:.1f} seconds). Rewrite it in AT MOST {words} words, in Devanagari. Every word "
+        "counts, including small ones like के, में, ने, है, और. Keep the names, what happens, and anything the "
+        "picture shows; drop extra details, repeated ideas and filler such as धीरे-धीरे or long place "
+        "descriptions. Keep the warm tone and simple words a small child knows. Reply with only the new line.\n"
+        f"English original: {english}\nHindi line: {line}")
+    text = _ask_claude(prompt) or line
+    if len(text.split()) > words:
+        text = _ask_claude(
+            prompt + f"\n\nYour answer \"{text}\" has {len(text.split())} words. It must have at most {words}. "
+            "Reply with only the shorter line.") or text
+    return text
 
 
 def speak(line, fmt, dest):
@@ -99,17 +114,24 @@ def make_dub(row):
         deadline = (total - 0.3) if last else (starts[i] + dur - MIN_GAP + DRIFT)
         room = deadline - start
         line, original_line = sc["say"].strip(), sc["say"].strip()
-        for attempt in range(3):
+        best = None  # (tempo, line, key, clip): the attempt that fits best so far
+        for attempt in range(len(AIM) + 1):
             key = hashlib.sha1(f"{line}|{fmt}|{pr.GEMINI_TTS_VOICE}".encode()).hexdigest()[:10]
             clip, speech = speak(line, fmt, work / f"line_{i:03}_{key}.mp3")
             tempo = speech / room if room > 0 else 9
-            if tempo <= MAX_TEMPO or (attempt == 2 and tempo <= HARD_TEMPO):
+            if best is None or tempo < best[0]:
+                best = (tempo, line, key, clip)
+            if tempo <= MAX_TEMPO or attempt == len(AIM):
                 break
-            if attempt < 2:  # aim a little under the room, measured from this voice's own pace
-                words = max(3, int(len(line.split()) * (room * MAX_TEMPO) / speech * (0.92 if attempt == 0 else 0.8)))
-                line = shorten(line, words, sc.get("en", ""))
+            # aim under the room, measured from this voice's own pace on the line just spoken,
+            # tighter on each try; never ask for more words than the shortest line so far minus one
+            words = int(len(line.split()) * (room * MAX_TEMPO) / speech * AIM[attempt])
+            words = max(3, min(words, len(best[1].split()) - 1))
+            line = shorten(best[1], words, sc.get("en", ""), room * MAX_TEMPO)
+        tempo, line, key, clip = best
         if tempo > HARD_TEMPO:
-            raise RuntimeError(f"dub: scene {i} still too long after shortening ({tempo:.2f}x): {line}")
+            raise RuntimeError(f"dub: scene {i} still too long after {len(AIM)} shortenings ({tempo:.2f}x, "
+                               f"{room:.1f}s of room): {line}")
         tempo = max(1.0, tempo)
         out = work / f"fit_{i:03}_{key}_{int(tempo * 1000)}.wav"
         if not out.exists():
