@@ -20,6 +20,21 @@ QA = os.environ.get("VISUAL_QA", "on").lower() != "off"
 
 CAST = ["Gullu", "Jugnu", "Granny Tortoise", "Daadi Kachhua"]
 ALIASES = {"Granny": "Granny Tortoise", "Daadi": "Daadi Kachhua"}
+# TIN (board value "gta"): the AI art never draws the game's own characters, mobs or logos, or real
+# people. Those are shown only through the owner's own gameplay clips (Minecraft usage guidelines).
+TIN_CHANNELS = ("gta",)
+TIN_BLOCKED = re.compile(
+    r"\b(minecraft|mojang|microsoft|creepers?|endermen|enderman|ender dragon|the wither|wither skeleton|villagers?|"
+    r"piglins?|ghasts?|the warden|steve|alex|herobrine|notch|markus persson|persson|jeb|jens bergensten|"
+    r"bergensten|dinnerbone|rockstar|grand theft auto|logo|logos)\b", re.I)
+
+
+def tin_blocked(text):
+    """Protected names in a TIN picture prompt (empty string = fine)."""
+    found = sorted({m.group(0).lower() for m in TIN_BLOCKED.finditer(text or "")})
+    return ", ".join(found)
+
+
 ANIMAL_WORDS = r"\b(frog|bird|birds|squirrel|monkey|cat|dog|rabbit|hare|fish|duck|ducks|cow|goat|peacock|parrot|owl|butterfly|butterflies|bee|bees|snake|crow|mouse|deer|tiger|lion|bear|horse|hen|chicken|insect|insects)\b"
 
 
@@ -36,12 +51,17 @@ def cast_of(sc):
     return [ALIASES.get(n, n) for n in names]
 
 
-def shot_prompt(sc):
+def shot_prompt(sc, channel=""):
     """Image prompt: the shot plus a hard rule about who and what may appear."""
     shot = shot_of(sc)
     cast, extras = cast_of(sc), sc.get("extras", [])
     allowed = cast + list(extras)
-    if allowed:
+    if channel in TIN_CHANNELS:
+        rule = (("Only these figures or creatures appear: " + ", ".join(allowed) + ". Nothing else alive anywhere."
+                 if allowed else "No figures, people or creatures anywhere: places and objects only.") +
+                " Any figure is a faceless blocky figure with no facial features. No text, letters, numbers, logos "
+                "or interface anywhere, including on screens and signs.")
+    elif allowed:
         rule = ("Only these appear in the picture: " + ", ".join(allowed) +
                 ". No people, and no other characters, animals, insects or creatures anywhere, not even in the background.")
     else:
@@ -67,16 +87,31 @@ def without_scarf(sc):
     return "scarf" in text and any(w in text for w in ("not wearing", "without his", "no scarf", "lost his scarf", "bare neck"))
 
 
-def lint(scenes, fmt="long", language="en"):
+def lint(scenes, fmt="long", language="en", channel=""):
     """Problems a script must not have. Returns a list of strings (empty = fine)."""
     problems = []
     if not scenes:
         return ["no scenes"]
     locked = all("say" in s for s in scenes)
+    tin = channel in TIN_CHANNELS
     for i, sc in enumerate(scenes):
-        if "clip" in sc:
+        if "clip" in sc and not (tin and sc.get("shot")):
             continue
         shot, say = shot_of(sc), sc.get("say", "")
+        if tin:  # game-history scenes: no named cast; protected names never reach the image model
+            bad = tin_blocked(shot + " " + " ".join(map(str, sc.get("extras", []))))
+            if bad:
+                problems.append(f"scene {i}: picture brief names {bad} (draw an original, faceless or generic version)")
+            if sc.get("cast"):
+                problems.append(f"scene {i}: TIN scenes have no cast; put faceless blocky figures in extras")
+            limit = 100 if fmt == "sleep" else 60
+            if locked and not say.strip():
+                problems.append(f"scene {i}: no narration line")
+            if locked and len(say.split()) > limit:
+                problems.append(f"scene {i}: narration too long for one picture ({len(say.split())} words); split it")
+            if not shot:
+                problems.append(f"scene {i}: no shot description")
+            continue
         if not shot:
             problems.append(f"scene {i}: no shot description")
         if locked and not say.strip():
@@ -137,7 +172,26 @@ REVIEW_RULES = (
         'Reply with your counts in one short line, then the verdict as JSON: {"ok": true or false, "problems": ["short fix instruction", ...]}')
 
 
-def review(image_path, sc, style_note="", refs=()):
+TIN_REVIEW_RULES = (
+        "You are the art director of a gaming-history documentary channel drawn in an original voxel style "
+        "(everything built from small cubes, clean stylised 3D render). You check one picture at a time against its shot.\n"
+        "First count carefully: how many figures/people, creatures and important objects (computers, screens, "
+        "trophies, coins) are in the picture, including small ones in the background.\n"
+        "Being blocky is expected: never fail a picture just for looking like a block-building game.\n"
+        "Fail the picture only for clear problems a viewer would notice: a figure with a visible face (eyes, mouth) "
+        "or a realistic human or a recognisable real person; anything that copies a well-known game character, mob "
+        "or mascot (for example a green four-legged creature with a frowning face, a tall black creature with purple "
+        "eyes, a default player character in a cyan shirt and blue trousers, a big-nosed villager); any logo, "
+        "readable text, letters or numbers anywhere, including on screens, signs, boxes and clothes; blood, gore or "
+        "graphic violence; a style that is not clean voxel art (flat cartoon, photo, watercolour, pixel sprite); "
+        "more or fewer figures, creatures or important objects than the shot allows; objects from the wrong era "
+        "(a modern smartphone in a 2009 scene) when the shot gives a time; lighting that clearly contradicts the "
+        "time of day; a white frame or border; broken or merged shapes; a picture that does not show what the "
+        "narration is about at that moment. Ignore small style differences.\n"
+        'Reply with your counts in one short line, then the verdict as JSON: {"ok": true or false, "problems": ["short fix instruction", ...]}')
+
+
+def review(image_path, sc, style_note="", refs=(), channel=""):
     """Ask a vision model whether the picture matches the shot. Returns (ok, problems)."""
     if not (QA and ANTHROPIC_KEY):
         return True, []
@@ -152,7 +206,7 @@ def review(image_path, sc, style_note="", refs=()):
         f"Other animals allowed: {', '.join(extras) or 'none'}\n"
         f"Time of day: {sc.get('time') or 'not specified'}\n"
         f"Must be exactly true (fail the picture if not): {'; '.join(must_of(sc)) or 'nothing extra'}")
-    rules = REVIEW_RULES
+    rules = TIN_REVIEW_RULES if channel in TIN_CHANNELS else REVIEW_RULES
     def part(path):
         raw = open(path, "rb").read()
         media = ("image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if raw[:3] == b"\xff\xd8\xff"

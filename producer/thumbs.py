@@ -43,6 +43,18 @@ BRAND = {
                 "badge_fill": (255, 107, 74), "tag_fill": (38, 166, 154),
                 "text": (255, 255, 255), "accent": (255, 214, 64), "stroke": (36, 22, 84)},
 }
+# TIN (board value "gta"): game history, Minecraft first. Voxel art, bold words, dark outline.
+BRAND["gta"] = {"badge": "Things I Noticed",
+                "tag": {"long": "GAME HISTORY", "short": "DID YOU KNOW", "sleep": "FALL ASLEEP TO"},
+                "badge_fill": (46, 125, 50), "tag_fill": (25, 118, 210),
+                "text": (255, 255, 255), "accent": (255, 202, 40), "stroke": (18, 18, 28)}
+TIN_THUMB_STYLE = (
+    "YouTube thumbnail art for a gaming-history documentary channel. Original voxel-art 3D render where "
+    "everything is built from small cubes, dramatic cinematic lighting, vivid saturated colours, strong contrast. "
+    "ONE clear subject, big and close, in the right half of the image; the left 40% is a calm, darker, softly "
+    "blurred background with nothing in it. Any person is a faceless blocky figure with no facial features. "
+    "Not a screenshot of any real game, no real game characters or mascots. No text, letters, numbers, logos "
+    "or border")
 # Thumbnail words stay in Roman letters: Devanagari needs text shaping this renderer does not have.
 BRAND["kids_hi"] = dict(BRAND["kids_en"], badge="Gullu Aur Dost",
                         tag={"long": "HINDI KAHANI", "short": "KAHANI SHORT"})

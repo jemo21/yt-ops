@@ -76,7 +76,7 @@ AZURE_VOICES = {"hi": "hi-IN-SwaraNeural", "ur": "ur-PK-UzmaNeural"}
 MAX_MOTION_SHOTS = int(os.environ.get("MAX_MOTION_SHOTS", "3"))
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
 
-SIZES = {"long": (1920, 1080, "16:9"), "short": (1080, 1920, "9:16")}
+SIZES = {"long": (1920, 1080, "16:9"), "short": (1080, 1920, "9:16"), "sleep": (1920, 1080, "16:9")}
 
 # Matches the official cast portraits in data/files/cast/ (approved 1 Dec 2026).
 KIDS_STYLE = ("Bright, warm 2D picture-book illustration with clean outlines, rich friendly colours, "
@@ -88,7 +88,17 @@ KIDS_STYLE = ("Bright, warm 2D picture-book illustration with clean outlines, ri
               "leaves, reeds and mango trees, and there are no humans or people anywhere in it. Always outdoors: no houses, huts, buildings, "
               "furniture or rooms. Characters wear nothing except Gullu's red scarf (unless the scene says he has lost it) "
               "and Granny's round glasses. When a scene gives a number of objects, draw exactly that many")
-STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE}
+# TIN (board channel value "gta", kept for old rows): game-history channel, Minecraft first (6 Dec 2026).
+# Original voxel art only: never the game's own characters, mobs or logo, never a real person's face.
+TIN_STYLE = ("Original voxel-art illustration, a clean stylised 3D render where everything is built from "
+             "small cubes: soft global illumination, gentle depth of field, rich but natural colours, cinematic "
+             "documentary framing. An original blocky world, not a screenshot of any real game. Any person is a "
+             "faceless blocky figure with no eyes, mouth or facial features and plain clothes. No text, letters, "
+             "numbers, logos, watermarks or user-interface elements anywhere, including on screens, signs and "
+             "books (screens show simple shapes or blocky landscapes). Full-bleed scene that fills the frame: no "
+             "border, no white frame. When a scene gives a number of objects, draw exactly that many")
+STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE, "gta": TIN_STYLE}
+TIN_CHANNELS = ("gta",)
 # Expanded inside every image prompt so the cast looks the same in every scene.
 CHARACTERS = {
     "Gullu": "Gullu (a small grey baby elephant with big pink-lined ears and a red knitted scarf)",
@@ -256,8 +266,25 @@ def seedance_clip(image_path, prompt, seconds, aspect, dest):
     return dest
 
 
-def tts(text, language, dest, previous_text="", next_text=""):
+TIN_TTS_VOICE = os.environ.get("TIN_TTS_VOICE", "Charon")  # clear, informative documentary voice
+TIN_READ = ("Read this aloud in clear, natural English like a friendly documentary narrator telling a "
+            "fascinating story: curious, warm, confident, medium pace, never shouting.")
+TIN_SLEEP_READ = ("Read this aloud in English like a calm late-night documentary narrator helping someone "
+                  "drift off to sleep: slow, soft, low and even, relaxed pauses, no excitement.")
+
+
+def voice_for(channel, sleep=False):
+    """(voice name, reading style) for Gemini speech, or None for the default engine."""
+    if channel in TIN_CHANNELS:
+        return TIN_TTS_VOICE, (TIN_SLEEP_READ if sleep else TIN_READ)
+    return None
+
+
+def tts(text, language, dest, previous_text="", next_text="", channel="", sleep=False):
     """previous_text / next_text let ElevenLabs keep one natural flow across scene-by-scene lines."""
+    gem = voice_for(channel, sleep)
+    if gem:  # TIN narrates with Gemini speech (owner, 6 Dec 2026)
+        return tts_gemini(text, language, dest, previous_text, style=gem[1], voice=gem[0])
     if language == "en":
         body = {"text": text, "model_id": "eleven_multilingual_v2"}
         if previous_text:
@@ -294,7 +321,7 @@ GEMINI_TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Sulafat")  # warm, gentle
 LANG_NAMES = {"hi": "simple, warm Hindi (Hindustani)", "ur": "simple, warm Urdu (Hindustani)"}
 
 
-def tts_gemini(text, language, dest, previous_text="", style=None):
+def tts_gemini(text, language, dest, previous_text="", style=None, voice=None):
     """Hindi/Urdu narration with Gemini's speech model, on the same Gemini key as the pictures.
     It returns raw 24 kHz 16-bit mono PCM, which is turned into mp3 here."""
     style = (style or (f"Read this aloud in {LANG_NAMES.get(language, language)} like a loving grandmother telling a "
@@ -303,7 +330,7 @@ def tts_gemini(text, language, dest, previous_text="", style=None):
     body = {"contents": [{"parts": [{"text": style + text}]}],
             "generationConfig": {"responseModalities": ["AUDIO"],
                                  "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {
-                                     "voiceName": GEMINI_TTS_VOICE}}}}}
+                                     "voiceName": voice or GEMINI_TTS_VOICE}}}}}
     last = None
     for model in GEMINI_TTS_MODELS:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -360,7 +387,10 @@ def _srt_time(t):
     return f"{h:02}:{m:02}:{s:02},{ms:03}"
 
 
-def narrate_scenes(scenes, lang, work):
+SLEEP_GAP_SEC = 1.2  # slower breath between lines in sleep videos
+
+
+def narrate_scenes(scenes, lang, work, channel="", sleep=False):
     """Record each scene's line on its own (with neighbouring lines as context), so every picture
     lasts exactly as long as its narration. Returns (voice_track, durations, captions_srt)."""
     vdir = work / "voice"
@@ -369,13 +399,15 @@ def narrate_scenes(scenes, lang, work):
     clips, durations = [], []
     for i, say in enumerate(says):
         prev, nxt = " ".join(says[max(0, i - 2):i]), " ".join(says[i + 1:i + 3])
-        key = hashlib.sha1(f"{say}|{prev}|{nxt}|{lang}|{ELEVEN_VOICE}".encode()).hexdigest()[:10]
+        gem = voice_for(channel, sleep)
+        speaker = f"gemini:{gem[0]}:{int(sleep)}" if gem else ELEVEN_VOICE
+        key = hashlib.sha1(f"{say}|{prev}|{nxt}|{lang}|{speaker}".encode()).hexdigest()[:10]
         mp3 = vdir / f"line_{i:03}_{key}.mp3"
         if not mp3.exists():
-            tts(say, lang, mp3, prev, nxt)
+            tts(say, lang, mp3, prev, nxt, channel=channel, sleep=sleep)
         speech = media_duration(mp3)
         lead = 0.25 if i == 0 else 0.0
-        dur = lead + speech + (TAIL_SEC if i == len(says) - 1 else GAP_SEC)
+        dur = lead + speech + (TAIL_SEC if i == len(says) - 1 else (SLEEP_GAP_SEC if sleep else GAP_SEC))
         dur = math.ceil(dur * 30) / 30  # whole video frames, so picture and sound never drift
         wav = vdir / f"line_{i:03}_{key}_{int(dur * 1000)}.wav"
         if not wav.exists():  # speech placed in a block of exactly the scene's length
@@ -414,14 +446,14 @@ QA_STATS = {}
 
 def draw_scene(sc, style, aspect, img, channel, work, i):
     """Draw one picture, then let the director's reviewer check it; redraw up to twice if it fails."""
-    base = f"{style}. {expand_cast(director.shot_prompt(sc), sc)}"
+    base = f"{style}. {expand_cast(director.shot_prompt(sc, channel), sc)}"
     refs = cast_refs(channel, " ".join(director.cast_of(sc)) + " " + director.shot_of(sc))
     fixes, verdict = [], {"ok": True, "problems": [], "attempts": 0}
     for attempt in range(3):
         prompt = base if not fixes else base + " Fix these problems from the last try: " + "; ".join(fixes)
         gemini_image(prompt, aspect, img, refs=refs)
         try:
-            ok, problems = director.review(img, sc, refs=refs)
+            ok, problems = director.review(img, sc, refs=refs, channel=channel)
             QA_STATS["checked"] += 1
         except Exception as e:  # the reviewer being down must never stop a render
             log(f"scene {i}: review skipped ({e})")
@@ -518,9 +550,15 @@ def pick_clip(scene, rid, i):
     """Choose a gameplay clip by keywords in its file name, e.g. lucia_beach_01.mp4."""
     clips = sorted(CLIPS_DIR.rglob("*.mp4"))
     if not clips:
+        if scene.get("shot"):
+            return None
         raise FileNotFoundError(f"No gameplay clips in {CLIPS_DIR}")
     words = [k.lower() for k in scene.get("keywords", [])]
-    matches = [c for c in clips if any(k in c.name.lower() for k in words)] or clips
+    matches = [c for c in clips if any(k in c.name.lower() for k in words)]
+    if not matches:
+        if scene.get("shot"):  # TIN: no matching footage yet, draw the scene's own shot instead
+            return None
+        matches = clips
     return matches[(sum(map(ord, rid)) + i) % len(matches)]
 
 
@@ -621,7 +659,7 @@ def cast_portraits():
 
 def cast_refs(channel, prompt):
     """Official portraits of the characters named in a kids prompt, so every scene stays on-model."""
-    if channel not in thumbs.BRAND:
+    if not str(channel).startswith("kids"):
         return []
     cast = cast_portraits()
     return [cast[slug] for slug in thumbs.names_in(prompt) if slug in cast]
@@ -643,7 +681,15 @@ def make_thumbnail(row, safe, style, work):
     thumb = OUT_DIR / f"{safe}-thumb-{key}.png"
     if thumb.exists():
         return thumb
-    if channel in thumbs.BRAND:
+    if channel in TIN_CHANNELS:  # voxel art + bold words + "Things I Noticed" badge
+        art = work / f"thumb-art-{key}.png"
+        bad = director.tin_blocked(prompt)
+        if bad:
+            raise ValueError(f"thumbnail prompt names {bad}: the AI art never draws game characters, logos or real people")
+        if not art.exists():
+            gemini_image(f"{thumbs.TIN_THUMB_STYLE}. {prompt}", "16:9", art, THUMB_MODEL)
+        thumbs.design(art, thumb, words, channel, row.get("format", "long"), [])
+    elif channel in thumbs.BRAND:
         cast = cast_portraits()
         refs = cast_refs(channel, prompt)
         art = work / f"thumb-art-{key}.png"
@@ -790,6 +836,8 @@ def produce(row, skip_ai=False):
         log(f"row {rid}: keep-pictures rebuild, approved art reused as-is")
     fmt = row.get("format", "long")
     lang = row.get("language", "en")
+    channel = row.get("channel", "")
+    sleep = fmt == "sleep"  # TIN's 1-3 hour calm videos: slower voice, longer pauses, gentle zoom
     w, h, aspect = SIZES[fmt]
     work = OUT_DIR / "work" / rid
     work.mkdir(parents=True, exist_ok=True)
@@ -801,19 +849,19 @@ def produce(row, skip_ai=False):
     if twin:  # a translated twin: same pictures as the original, new voice
         copy_pictures(twin.group(1), work, len(scenes))
 
-    problems = director.lint(scenes, fmt, language=lang)
+    problems = director.lint(scenes, fmt, language=lang, channel=channel)
     if problems:
         raise ValueError("script check failed: " + "; ".join(problems[:6]))
 
     locked = all(str(sc.get("say", "")).strip() for sc in scenes)
     if locked:  # every picture is timed to its own line: no drift possible
-        voice, durations, srt = narrate_scenes(scenes, lang, work)
+        voice, durations, srt = narrate_scenes(scenes, lang, work, channel=channel, sleep=sleep)
         script_key = None
     else:       # older rows: one recording split evenly across the pictures
         script_key = hashlib.sha1(f"{row['script']}|{lang}".encode()).hexdigest()[:8]
         voice = work / f"voice-{script_key}.mp3"  # new script text = new recording
         if not voice.exists():
-            tts(row["script"], lang, voice)
+            tts(row["script"], lang, voice, channel=channel)
         durations = [media_duration(voice) / len(scenes)] * len(scenes)
         srt = None
     total = sum(durations)
@@ -823,6 +871,11 @@ def produce(row, skip_ai=False):
     parts, motion_used = [], 0
     for i, sc in enumerate(scenes):
         per_scene = durations[i]
+        clip_file = None
+        if "clip" in sc:
+            clip_file = pick_clip(sc, rid, i) if sc["clip"] == "auto" else CLIPS_DIR / sc["clip"]
+            if clip_file is None:  # no footage for this scene yet: it becomes a drawn scene
+                sc = {k: v for k, v in sc.items() if k not in ("clip", "keywords", "start")}
         # new camera style or new timing = new clip; pictures are reused
         part = work / f"part_{i:03}_{CAMERA}_{int(per_scene * 1000)}.mp4"
         note = work / f"scene_{i:03}.prompt.txt"
@@ -837,8 +890,7 @@ def produce(row, skip_ai=False):
             parts.append(part)
             continue
         if "clip" in sc:
-            clip = pick_clip(sc, rid, i) if sc["clip"] == "auto" else CLIPS_DIR / sc["clip"]
-            video_to_clip(clip, per_scene, w, h, part, sc.get("start", 0))
+            video_to_clip(clip_file, per_scene, w, h, part, sc.get("start", 0))
         else:
             img = work / f"scene_{i:03}.png"
             # Editing a scene's prompt on the board redraws just that scene (and its clip and motion shot).
@@ -850,7 +902,7 @@ def produce(row, skip_ai=False):
             if img.exists() and not review_file.exists() and not skip_ai:
                 # a picture drawn before the reviewer existed gets checked once too
                 try:
-                    ok, problems = director.review(img, sc, refs=cast_refs(row.get("channel", ""), " ".join(director.cast_of(sc)) + " " + director.shot_of(sc)))
+                    ok, problems = director.review(img, sc, refs=cast_refs(row.get("channel", ""), " ".join(director.cast_of(sc)) + " " + director.shot_of(sc)), channel=channel)
                     review_file.write_text(json.dumps({"ok": ok, "problems": problems, "attempts": 0}))
                     QA_STATS["checked"] += 1
                 except Exception as e:  # not cached: it is checked again next render
@@ -880,7 +932,9 @@ def produce(row, skip_ai=False):
                 except Exception as e:  # a failed motion shot falls back to a still, never fails the video
                     log(f"motion shot {i} fell back to still: {e}")
                     raw.unlink(missing_ok=True)
-            if not animated:
+            if not animated and sleep:  # long, calm holds: a gentle zoom renders far faster than parallax
+                still_to_clip(pic, per_scene, w, h, part)
+            elif not animated:
                 still_scene(pic, per_scene, w, h, part, seed=rid, index=i)
         parts.append(part)
 

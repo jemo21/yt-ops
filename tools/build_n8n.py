@@ -292,15 +292,18 @@ const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
 
 // Weekly plan per channel. Edit here to change what is written and when.
 const channels = [
-  { code: 'TIN', channel: 'gta', language: 'en', query: 'GTA 6', enabled: true,
+  // TIN: Minecraft series since 6 Dec 2026. Short daily, long Wed + Sat, a calm sleep video on Sun
+  // (its own job: a one-hour script needs the whole answer to itself). Clips are optional now.
+  { code: 'TIN', channel: 'gta', language: 'en', query: 'minecraft history', enabled: true,
     formats: ['short', ...([3, 6].includes(tomorrow) ? ['long'] : [])] },
+  { code: 'TIN', channel: 'gta', language: 'en', query: 'minecraft facts to fall asleep to', enabled: true,
+    formats: [0].includes(tomorrow) ? ['sleep'] : [] },
   { code: 'GAF', channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,
     formats: [...([2, 5].includes(tomorrow) ? ['long'] : []), ...([1, 3, 5].includes(tomorrow) ? ['short'] : [])] },
   { code: 'GAD', channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: """ + ("true" if CHANNELS["GAD"]["youtube"] and not CHANNELS["GAD"].get("twin_of") else "false") + r""", // off while GAD is made as Hindi twins of GAF
     formats: [...([0].includes(tomorrow) ? ['long'] : []), ...([2, 4].includes(tomorrow) ? ['short'] : [])] },
 ];
 return channels.filter(c => c.enabled && c.formats.length)
-  .filter(c => c.channel !== 'gta' || clips.length > 0)  // no footage, no GTA scripts
   .map(c => ({ json: { ...c, publishedAfter: weekAgo, past_titles: (past[c.channel] || []).slice(-30),
                        clips: c.channel === 'gta' ? clipText : '' } }));
 """
