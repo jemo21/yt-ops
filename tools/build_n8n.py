@@ -180,6 +180,13 @@ TWIN_PROMPT = (KIT / "prompts/twin_hi.md").read_text()
 RENDER_WF_ID = "__ALL_RENDER_ID__"  # replaced with the real id when the workflows are imported
 
 
+def retry_sheets(wf):
+    """Google Sheets sometimes answers 503 for a moment: retry those nodes instead of failing the run."""
+    for n in wf.nodes:
+        if n["type"] == "n8n-nodes-base.googleSheets":
+            n.update(retryOnFail=True, maxTries=3, waitBetweenTries=5000)
+
+
 def tab(name):
     return {"__rl": True, "value": name, "mode": "name"}
 
@@ -287,6 +294,16 @@ for (const [code, ch] of Object.entries(CODES)) {
   past[ch] = $('Read ' + code).all().map(i => i.json).filter(r => r.title).map(r => r.title);
 }
 const clips = ($('List gameplay clips').first().json.clips || []);
+// TIN sleep videos from week 3 (owner, 6 Dec 2026): reuse the pictures of finished long episodes,
+// so a sleep video costs only its voice. Before that, or with fewer than 3 episodes, it gets new art.
+const tinRows = $('Read TIN').all().map(i => i.json);
+const tinDone = tinRows.filter(r => r.format === 'long' && ['Approved', 'Published'].includes(r.status))
+  .slice(-4).map(r => { let sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}
+    return { id: r.id, title: r.title, scenes: sp.map((s, n) => ({ n, s })).filter(x => x.s.shot && !x.s.clip && !x.s.from) }; })
+  .filter(e => e.scenes.length);
+const reuseSleep = new Date() >= new Date('2026-12-26T00:00:00+05:30') && tinDone.length >= 3;
+const reuseText = reuseSleep ? tinDone.map(e => `Episode ${e.id}: ${e.title}\n` + e.scenes.map(x =>
+  `- ${e.id}:${x.n} | ${x.s.shot} | ${String(x.s.say || '').split(' ').slice(0, 25).join(' ')}`).join('\n')).join('\n\n') : '';
 const clipText = clips.map(c => `- ${c.file}${c.note ? ': ' + c.note : ''}`).join('\n');
 const tomorrow = new Date(Date.now() + 864e5).getDay(); // 0 Sun ... 6 Sat
 const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
@@ -306,7 +323,8 @@ const channels = [
 ];
 return channels.filter(c => c.enabled && c.formats.length)
   .map(c => ({ json: { ...c, publishedAfter: weekAgo, past_titles: (past[c.channel] || []).slice(-30),
-                       clips: c.channel === 'gta' ? clipText : '' } }));
+                       clips: c.channel === 'gta' ? clipText : '',
+                       reuse: c.formats.includes('sleep') ? reuseText : '' } }));
 """
 code(w, "Build channel jobs", BUILD_JOBS, [x + 160, 300])
 http(w, "YouTube: what is trending", [x + 380, 300], "GET",
@@ -324,7 +342,8 @@ const trending = ($json.items || []).map(v => `- ${v.snippet.title} (${v.snippet
 const user = `Channel: ${job.channel}\nLanguage: ${job.language}\nWrite these videos for tomorrow: ${job.formats.join(', ')}\n\n` +
   `Top videos on this subject in the last 7 days (learn what topics and hooks work; never copy):\n${trending}\n\n` +
   `Our last 30 titles on this channel (do not repeat):\n${job.past_titles.map(t => '- ' + t).join('\n') || '- none yet'}` +
-  (job.clips ? `\n\nOur recorded gameplay clips (write only about these):\n${job.clips}` : '');
+  (job.clips ? `\n\nOur recorded gameplay clips (write only about these):\n${job.clips}` : '') +
+  (job.reuse ? `\n\nPictures you may reuse for the sleep video (id:scene | picture | what it showed):\n${job.reuse}` : '');
 return { json: { ...job, user_prompt: user } };
 """
 code(w, "Pack trend context", PACK, [x + 600, 300], each=True)
@@ -354,6 +373,9 @@ PARSE = r"""
 // Turn Claude's JSON answer into one Sheet row per video. Row ids start with the channel code.
 const CODE_OF = """ + json.dumps(CODE_OF) + r""";
 const out = [];
+// drop empty defaults so long sleep storyboards fit in one Sheets cell (max 50,000 characters)
+const compact = sp => JSON.stringify((sp || []).map(s => Object.fromEntries(Object.entries(s).filter(([k, v]) =>
+  !(Array.isArray(v) && !v.length) && !(k === 'motion' && v === false) && v !== ''))));
 for (const item of $input.all()) {
   const text = (item.json.content || []).map(c => c.text || '').join('');
   const start = text.indexOf('['), end = text.lastIndexOf(']');
@@ -361,6 +383,7 @@ for (const item of $input.all()) {
   try { videos = JSON.parse(text.slice(start, end + 1)); } catch (e) { continue; }
   for (const v of videos) {
     const code = CODE_OF[v.channel] || 'ALL';
+    if (compact(v.scene_prompts).length > 49000) continue;  // too big for a Sheets cell: skipped, never half-written
     out.push({ json: {
       tab: code,
       id: `${code.toLowerCase()}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -369,7 +392,7 @@ for (const item of $input.all()) {
       title: v.title, description: v.description, tags: v.tags,
       // the spoken script is always exactly the scene lines, so the board never disagrees with the video
       script: (v.scene_prompts || []).every(s => s.say) ? v.scene_prompts.map(s => s.say.trim()).join(' ') : v.script,
-      scene_prompts: JSON.stringify(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,
+      scene_prompts: compact(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,
       thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,
       synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',
       youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: 'written by n8n', publish_at: ''
@@ -405,6 +428,7 @@ for code_, cfg_ in CHANNELS.items():
 reads = [f"Read {c}" for c in CHANNELS]
 w.chain("Daily 6 am IST", *reads, "List gameplay clips", "Build channel jobs", "YouTube: what is trending",
         "Pack trend context", "Batch request")
+retry_sheets(w)
 w.dump(KIT / "n8n/ALL_01_scripts.json")
 
 
@@ -686,6 +710,7 @@ for code_ in CHANNELS:
     w.chain(rd, old, keep, f"Add to ARCHIVE {code_}", f"Delete from {code_}")
     prev = rd
     y += 200
+retry_sheets(w)
 w.dump(KIT / "n8n/ALL_09_archive.json")
 
 

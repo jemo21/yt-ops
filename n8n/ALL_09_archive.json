@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "4bc0f497-ed9a-4408-b464-4a3f6c1fcf38",
+      "id": "1010276d-e482-4021-991d-dea070e959e8",
       "name": "Sundays 3 am IST",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -37,7 +37,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "c4c72131-012a-4b78-a95c-ca750325a6c0",
+      "id": "7407906b-ace0-40f6-8320-6c32d956e8ce",
       "name": "Read GAF",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -47,6 +47,9 @@
       ],
       "alwaysOutputData": true,
       "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
@@ -58,7 +61,7 @@
       "parameters": {
         "jsCode": "\n    const cutoff = Date.now() - 60 * 864e5;\n    return $input.all().map(i => i.json)\n      .filter(r => r.status === 'Published' && r.published && Date.parse(r.published) < cutoff)\n      .sort((a, b) => b.row_number - a.row_number)\n      .map(r => ({ json: r }));\n    "
       },
-      "id": "13cd140d-d27a-48b7-b9f9-93adf03ae988",
+      "id": "e80f8ba8-4328-4cc2-90bc-b52bc11265a7",
       "name": "Old in GAF",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -72,7 +75,7 @@
         "jsCode": "const { row_number, ...r } = $json; return { json: { tab: 'GAF', ...r } };",
         "mode": "runOnceForEachItem"
       },
-      "id": "f844f7ce-e664-4a2e-ac74-a17dda11c12d",
+      "id": "f455b6d9-d49f-4765-9b30-d33f61883a50",
       "name": "Archive row GAF",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -101,7 +104,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "75eec655-dca2-4b63-b311-d806bf4f195b",
+      "id": "7db7ddf7-b655-4c58-8784-7d58e1398dbb",
       "name": "Add to ARCHIVE GAF",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -109,6 +112,9 @@
         880,
         300
       ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
@@ -134,7 +140,7 @@
         "numberToDelete": 1,
         "authentication": "oAuth2"
       },
-      "id": "b44a0aa1-b436-406b-8bf2-26f9f176b629",
+      "id": "27e5982c-4255-4f7a-832f-16f01ba36ad9",
       "name": "Delete from GAF",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -142,6 +148,9 @@
         1100,
         300
       ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
@@ -165,7 +174,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "ce48ae87-63e5-4351-b4c0-8e283535dedc",
+      "id": "248bb486-bb08-4855-bf26-dd39f3e14a68",
       "name": "Read GAD",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -175,6 +184,9 @@
       ],
       "alwaysOutputData": true,
       "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
@@ -186,7 +198,7 @@
       "parameters": {
         "jsCode": "\n    const cutoff = Date.now() - 60 * 864e5;\n    return $input.all().map(i => i.json)\n      .filter(r => r.status === 'Published' && r.published && Date.parse(r.published) < cutoff)\n      .sort((a, b) => b.row_number - a.row_number)\n      .map(r => ({ json: r }));\n    "
       },
-      "id": "8a291828-a53a-43f4-b6cd-88108df3d28a",
+      "id": "ff796030-1a1e-426b-841a-783045af8fa7",
       "name": "Old in GAD",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -200,7 +212,7 @@
         "jsCode": "const { row_number, ...r } = $json; return { json: { tab: 'GAD', ...r } };",
         "mode": "runOnceForEachItem"
       },
-      "id": "a87e3473-61c2-4487-a52f-683937233ee2",
+      "id": "1142b6f0-52d0-4b93-a36e-4a78172cdddf",
       "name": "Archive row GAD",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -229,7 +241,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "f5a5d802-fad3-4564-95b5-b8bfa0740fa2",
+      "id": "efaaf6f1-0f8d-4071-bf94-1c5dbc10ac96",
       "name": "Add to ARCHIVE GAD",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -237,6 +249,9 @@
         880,
         500
       ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
@@ -262,7 +277,7 @@
         "numberToDelete": 1,
         "authentication": "oAuth2"
       },
-      "id": "1ffa287a-933a-454c-859f-9362df8f643a",
+      "id": "dd1215ee-0f6e-4754-af72-6ae07d23a1d4",
       "name": "Delete from GAD",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -270,6 +285,9 @@
         1100,
         500
       ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
@@ -293,7 +311,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "d46d7453-a6c3-4627-9e8f-26ea7eaeaaf9",
+      "id": "e2f931b9-db49-4e2c-8bb6-f98093818734",
       "name": "Read TIN",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -303,6 +321,9 @@
       ],
       "alwaysOutputData": true,
       "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
@@ -314,7 +335,7 @@
       "parameters": {
         "jsCode": "\n    const cutoff = Date.now() - 60 * 864e5;\n    return $input.all().map(i => i.json)\n      .filter(r => r.status === 'Published' && r.published && Date.parse(r.published) < cutoff)\n      .sort((a, b) => b.row_number - a.row_number)\n      .map(r => ({ json: r }));\n    "
       },
-      "id": "4bc5dbd6-7961-4c29-ac08-ff9d0b89a137",
+      "id": "de7d1ac5-d5f2-4922-b7cb-871c76a322cb",
       "name": "Old in TIN",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -328,7 +349,7 @@
         "jsCode": "const { row_number, ...r } = $json; return { json: { tab: 'TIN', ...r } };",
         "mode": "runOnceForEachItem"
       },
-      "id": "f4ee9770-d770-4fe7-85f7-ee92ddb03058",
+      "id": "b7526f29-9d51-40c3-aac4-59af531d09c9",
       "name": "Archive row TIN",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -357,7 +378,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "c89128ae-5398-4a4e-b175-0c10e3376377",
+      "id": "f340fb6f-d086-4793-9247-0157e56e8cfb",
       "name": "Add to ARCHIVE TIN",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -365,6 +386,9 @@
         880,
         700
       ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",
@@ -390,7 +414,7 @@
         "numberToDelete": 1,
         "authentication": "oAuth2"
       },
-      "id": "f83ceefe-dbb4-4a54-aa33-23de432485a5",
+      "id": "f0742e48-a6c8-4525-81a1-7fcdf0408053",
       "name": "Delete from TIN",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -398,6 +422,9 @@
         1100,
         700
       ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "28VfHH4O8tTNKd3K",

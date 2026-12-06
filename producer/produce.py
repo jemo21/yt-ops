@@ -818,6 +818,35 @@ def copy_pictures(src_id, work, count):
     log(f"pictures from {src_id}: {copied} scenes copied")
 
 
+def reuse_pictures(scenes, work):
+    """Scenes with "from": "<row id>:<scene number>" reuse an approved picture of a finished video
+    (TIN sleep videos from week 3), so they cost only the voice. The copy counts as reviewed."""
+    used = 0
+    for i, sc in enumerate(scenes):
+        ref = sc.get("from")
+        if not ref:
+            continue
+        src_id, _, n = str(ref).rpartition(":")
+        src = OUT_DIR / "work" / src_id
+        pic = src / f"scene_{int(n):03}.png"
+        if not pic.exists():
+            raise ValueError(f"scene {i}: picture {ref} not found (render that video first)")
+        note = src / f"scene_{int(n):03}.prompt.txt"
+        sc["shot"] = note.read_text().split("|redraw=")[0] if note.exists() else "reused picture"
+        dst, marker = work / f"scene_{i:03}.png", work / f"scene_{i:03}.from"
+        if not dst.exists() or not marker.exists() or marker.read_text() != str(ref):
+            shutil.copy2(pic, dst)
+            for old in work.glob(f"part_{i:03}_*"):  # a different picture: rebuild this scene's clip
+                old.unlink()
+            marker.write_text(str(ref))
+        (work / f"scene_{i:03}.prompt.txt").write_text(f"{sc['shot']}|redraw={sc.get('redraw', 0)}")
+        (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").write_text(
+            json.dumps({"ok": True, "problems": [], "attempts": 0, "approved_in": src_id}))
+        used += 1
+    if used:
+        log(f"reused {used} approved pictures")
+
+
 def produce(row, skip_ai=False):
     """Produce one video. Returns dict with public URLs and local paths."""
     QA_STATS.clear(); QA_STATS.update(checked=0, skipped=0, failed_existing=0, enabled=bool(director.QA and director.ANTHROPIC_KEY))
@@ -853,6 +882,7 @@ def produce(row, skip_ai=False):
     if twin:  # a translated twin: same pictures as the original, new voice
         copy_pictures(twin.group(1), work, len(scenes))
 
+    reuse_pictures(scenes, work)
     problems = director.lint(scenes, fmt, language=lang, channel=channel)
     if problems:
         raise ValueError("script check failed: " + "; ".join(problems[:6]))
