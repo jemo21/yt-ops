@@ -48,12 +48,30 @@ def scene_durations(original_id):
     return durs
 
 
+ENDS = ("।", "?", "!", ".", "\"", "”", "'", "’", "॥")
+
+
+def complete_line(text):
+    """A spoken line must end like a sentence: a cut-off answer ends mid-word."""
+    return text.rstrip().endswith(ENDS)
+
+
 def _ask_claude(prompt):
+    """Claude's reply text, or "" if it was cut off (Devanagari takes many tokens per word)."""
     r = requests.post("https://api.anthropic.com/v1/messages", timeout=120, headers={
         "x-api-key": director.ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-        json={"model": director.QA_MODEL, "max_tokens": 400, "messages": [{"role": "user", "content": prompt}]})
+        json={"model": director.QA_MODEL, "max_tokens": 4000, "messages": [{"role": "user", "content": prompt}]})
     r.raise_for_status()
-    return "".join(b.get("text", "") for b in r.json().get("content", [])).strip().strip('"').strip()
+    data = r.json()
+    if data.get("stop_reason") != "end_turn":
+        return ""
+    return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text").strip()
+
+
+def _usable(text, words):
+    """A shortened line is used only if it is whole, not over the limit, and not suspiciously tiny."""
+    n = len(text.split())
+    return bool(text) and complete_line(text) and n <= words and n >= max(3, int(words * 0.4))
 
 
 def shorten(line, words, english, seconds):
@@ -68,12 +86,12 @@ def shorten(line, words, english, seconds):
         "picture shows; drop extra details, repeated ideas and filler such as धीरे-धीरे or long place "
         "descriptions. Keep the warm tone and simple words a small child knows. Reply with only the new line.\n"
         f"English original: {english}\nHindi line: {line}")
-    text = _ask_claude(prompt) or line
-    if len(text.split()) > words:
-        text = _ask_claude(
-            prompt + f"\n\nYour answer \"{text}\" has {len(text.split())} words. It must have at most {words}. "
-            "Reply with only the shorter line.") or text
-    return text
+    text = _ask_claude(prompt)
+    if not _usable(text, words):
+        why = (f"Your answer \"{text}\" has {len(text.split())} words; it must be a complete line of at most "
+               f"{words} words, ending with ।, ? or !." if text else "Reply with the complete line.")
+        text = _ask_claude(prompt + "\n\n" + why + " Reply with only the new line.")
+    return text if _usable(text, words) else line   # never speak a broken line: keep the longer whole one
 
 
 def speak(line, fmt, dest):
@@ -107,7 +125,7 @@ def make_dub(row):
     total = sum(durs)
     starts = [sum(durs[:i]) for i in range(len(durs))]
 
-    pieces, said, report, cursor = [], [], [], 0.0
+    pieces, said, report, quiet, cursor = [], [], [], [], 0.0
     for i, (sc, dur) in enumerate(zip(scenes, durs)):
         start = max(starts[i] + (LEAD if i == 0 else 0.0), cursor + 0.12)
         last = i == len(scenes) - 1
@@ -138,6 +156,11 @@ def make_dub(row):
             pr.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(clip), "-af", f"atempo={tempo:.4f}",
                     "-ar", "44100", "-ac", "1", str(out)])
         length = pr.media_duration(out)
+        if line != original_line and (not complete_line(line) or length < 0.3 * dur):
+            raise RuntimeError(f"dub: scene {i} shortened line looks broken ({length:.1f}s of speech for a "
+                               f"{dur:.1f}s picture): {line}")
+        if length < 0.4 * dur:
+            quiet.append({"scene": i, "speech": round(length, 1), "picture": round(dur, 1)})
         pieces.append((start, out))
         said.append((line, start, length))
         cursor = start + length
@@ -207,5 +230,6 @@ def make_dub(row):
         "duration_sec": round(pr.media_duration(track), 1),
         "original_duration_sec": round(pr.media_duration(video), 1),
         "lines_used": [s[0] for s in said],
+        "quiet_scenes": quiet,   # speech under 40% of the picture: listen to these before approving
         "fit": report,
     }
