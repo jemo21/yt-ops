@@ -169,12 +169,15 @@ def make_tin(out_dir, draw_art):
         if not art.exists():
             draw_art(TIN_BANNER_ART, "16:9", art)
         tin_banner(art, out / f"banner-{v}.png"); made.append(f"TIN banner-{v}.png")
-    if not (out / f"profile-{v}.png").exists():
+    # v3: zoom into the middle so the art's own rounded-square frame never shows inside YouTube's circle
+    if not (out / f"profile-{v}c.png").exists():
         art = out / f"profile-art-{v}.png"
         if not art.exists():
             draw_art(TIN_PROFILE_ART, "1:1", art)
-        thumbs.cover(Image.open(art).convert("RGB"), 800, 800).save(out / f"profile-{v}.png", "PNG", optimize=True)
-        made.append(f"TIN profile-{v}.png")
+        img = thumbs.cover(Image.open(art).convert("RGB"), 1000, 1000)
+        img = img.crop((190, 190, 810, 810)).resize((800, 800), Image.LANCZOS)
+        img.save(out / f"profile-{v}c.png", "PNG", optimize=True)
+        made.append(f"TIN profile-{v}c.png")
     return made
 
 
