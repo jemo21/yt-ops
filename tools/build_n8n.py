@@ -352,7 +352,8 @@ code(w, "Pack trend context", PACK, [x + 600, 300], each=True)
 code(w, "Batch request", r"""
 const system = [{ type: 'text', text: """ + json.dumps(SCRIPT_PROMPT) + r""", cache_control: { type: 'ephemeral' } }];
 return [{ json: { requests: $input.all().map((it, i) => ({ custom_id: 'job-' + i,
-  params: { model: $env.CLAUDE_MODEL, max_tokens: 32000, system, messages: [{ role: 'user', content: it.json.user_prompt }] } })) } }];
+  // medium effort: Sonnet 5.5 defaults to high and spent 28-32k tokens thinking on long TIN scripts (6 Dec)
+  params: { model: $env.CLAUDE_MODEL, max_tokens: 64000, output_config: { effort: 'medium' }, system, messages: [{ role: 'user', content: it.json.user_prompt }] } })) } }];
 """, [x + 820, 300])
 ANTH = [("x-api-key", "={{ $env.ANTHROPIC_API_KEY }}"), ("anthropic-version", "2023-06-01")]
 http(w, "Claude: submit batch", [x + 820, 480], "POST", "https://api.anthropic.com/v1/messages/batches",
