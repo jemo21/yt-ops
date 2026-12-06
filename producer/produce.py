@@ -640,6 +640,9 @@ def srt_to_ass(srt, w, h):
     return out
 
 
+TARGET_LUFS = float(os.environ.get("TARGET_LUFS", "-16"))  # YouTube plays at about -14 LUFS
+
+
 def assemble(parts, voice, srt, music, w, h, dest):
     listing = dest.with_suffix(".txt")
     listing.write_text("".join(f"file '{p.resolve()}'\n" for p in parts))
@@ -649,13 +652,17 @@ def assemble(parts, voice, srt, music, w, h, dest):
 
     vf = f"subtitles={srt_to_ass(srt, w, h)}" if srt else "null"
     cmd = ["ffmpeg", "-y", "-i", str(joined), "-i", str(voice)]
+    # Voice raised to a standard loudness (TIN's soft sleep voice came out far too quiet, 6 Dec), and
+    # amix no longer halves the voice when music is mixed under it.
+    loud = f"loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=11,aresample=48000"
     if music:
         cmd += ["-stream_loop", "-1", "-i", str(music),
                 "-filter_complex",
-                f"[0:v]{vf}[v];[2:a]volume=0.10[m];[1:a][m]amix=inputs=2:duration=first[a]",
+                f"[0:v]{vf}[v];[1:a]{loud}[vo];[2:a]volume=0.10[m];"
+                "[vo][m]amix=inputs=2:duration=first:normalize=0[a]",
                 "-map", "[v]", "-map", "[a]"]
     else:
-        cmd += ["-filter_complex", f"[0:v]{vf}[v]", "-map", "[v]", "-map", "1:a"]
+        cmd += ["-filter_complex", f"[0:v]{vf}[v];[1:a]{loud}[a]", "-map", "[v]", "-map", "[a]"]
     cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac",
             "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(dest)]
     run(cmd)
