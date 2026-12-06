@@ -1,0 +1,96 @@
+{
+ "id": "tin-test-mc01",
+ "status": "Scripted",
+ "channel": "gta",
+ "language": "en",
+ "format": "short",
+ "topic": "Minecraft's first name was Cave Game",
+ "title": "Minecraft's First Name Was Cave Game ⛏️ #shorts",
+ "description": "Before it was Minecraft, it was Cave Game, built in about a week in May 2009. Here's how the name changed.\n\nNot an official Minecraft product. Not approved by or associated with Mojang or Microsoft.\n\n#minecraft #minecrafthistory #shorts",
+ "tags": "minecraft history,minecraft facts,cave game,minecraft 2009,history of minecraft,minecraft order of the stone,minecraft shorts,gaming history,minecraft trivia,did you know minecraft",
+ "script": "Minecraft wasn't always called Minecraft. In May 2009, a programmer in Stockholm built the very first version in about a week. He called it Cave Game. A few days later it got a grander name: Minecraft, Order of the Stone. Then he cut it down to just one word. That little side project went on to sell more than 300 million copies, making it the best-selling video game of all time. So, would you have kept the name Cave Game?",
+ "scene_prompts": [
+  {
+   "say": "Minecraft wasn't always called Minecraft.",
+   "shot": "an old chunky computer monitor glowing in a dark bedroom, the screen showing a simple blocky cave entrance, slow push-in",
+   "extras": [],
+   "time": "night",
+   "must": [
+    "exactly one monitor"
+   ],
+   "motion": false
+  },
+  {
+   "say": "In May 2009, a programmer in Stockholm built the very first version in about a week.",
+   "shot": "a faceless blocky figure wearing a fedora typing at a cluttered desk in a small apartment, a city of cube buildings outside the window",
+   "extras": [
+    "one faceless blocky figure wearing a fedora"
+   ],
+   "time": "night",
+   "must": [
+    "exactly one figure"
+   ],
+   "motion": false
+  },
+  {
+   "say": "He called it Cave Game.",
+   "shot": "inside a dim blocky stone cave tunnel lit by a single torch on the wall, rough grey stone cubes",
+   "extras": [],
+   "time": "night",
+   "must": [
+    "exactly one torch"
+   ],
+   "motion": false
+  },
+  {
+   "say": "A few days later it got a grander name: Minecraft, Order of the Stone.",
+   "shot": "a mysterious ring of tall grey stone cubes on a grassy blocky hill, warm golden sky",
+   "extras": [],
+   "time": "sunset",
+   "must": [],
+   "motion": false
+  },
+  {
+   "say": "Then he cut it down to just one word.",
+   "shot": "a single pickaxe made of small cubes stuck into a grassy dirt block, soft morning light, shallow depth of field",
+   "extras": [],
+   "time": "morning",
+   "must": [
+    "exactly one pickaxe"
+   ],
+   "motion": false
+  },
+  {
+   "say": "That little side project went on to sell more than 300 million copies,",
+   "shot": "a huge glittering mountain of small golden cubes under a single spotlight in a dark hall",
+   "extras": [],
+   "time": "night",
+   "must": [],
+   "motion": false
+  },
+  {
+   "say": "making it the best-selling video game of all time.",
+   "shot": "a tall golden trophy built from cubes on a stone pedestal, rays of light from above",
+   "extras": [],
+   "must": [
+    "exactly one trophy"
+   ],
+   "motion": false
+  },
+  {
+   "say": "So, would you have kept the name Cave Game?",
+   "shot": "the old chunky computer monitor glowing in the dark bedroom again, the blocky cave entrance on screen, camera slightly closer",
+   "extras": [],
+   "time": "night",
+   "must": [
+    "exactly one monitor"
+   ],
+   "motion": false
+  }
+ ],
+ "thumbnail_prompt": "an old chunky computer monitor glowing in a dark bedroom, the screen showing a simple blocky cave entrance, dramatic cold blue light",
+ "thumbnail_text": "Its First Name",
+ "made_for_kids": false,
+ "synthetic": false,
+ "notes": "private test, not for upload"
+}
