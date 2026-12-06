@@ -8,7 +8,7 @@
  "title": "Minecraft's First Name Was Cave Game ⛏️ #shorts",
  "description": "Before it was Minecraft, it was Cave Game, built in about a week in May 2009. Here's how the name changed.\n\nNot an official Minecraft product. Not approved by or associated with Mojang or Microsoft.\n\n#minecraft #minecrafthistory #shorts",
  "tags": "minecraft history,minecraft facts,cave game,minecraft 2009,history of minecraft,minecraft order of the stone,minecraft shorts,gaming history,minecraft trivia,did you know minecraft",
- "script": "Minecraft wasn't always called Minecraft. In May 2009, a programmer in Stockholm built the very first version in about a week. He called it Cave Game. A few days later it got a grander name: Minecraft, Order of the Stone. Then he cut it down to just one word. That little side project went on to sell more than 300 million copies, making it the best-selling video game of all time. So, would you have kept the name Cave Game?",
+ "script": "Minecraft wasn't always called Minecraft. In May 2009, one programmer in Stockholm built it in about a week. He called it Cave Game. Days later: Minecraft, Order of the Stone. Then he cut it to one word. That side project sold over 300 million copies, the best-selling game of all time. Would you have kept Cave Game?",
  "scene_prompts": [
   {
    "say": "Minecraft wasn't always called Minecraft.",
@@ -21,7 +21,7 @@
    "motion": false
   },
   {
-   "say": "In May 2009, a programmer in Stockholm built the very first version in about a week.",
+   "say": "In May 2009, one programmer in Stockholm built it in about a week.",
    "shot": "a faceless blocky figure wearing a fedora typing at a cluttered desk in a small apartment, a city of cube buildings outside the window",
    "extras": [
     "one faceless blocky figure wearing a fedora"
@@ -43,7 +43,7 @@
    "motion": false
   },
   {
-   "say": "A few days later it got a grander name: Minecraft, Order of the Stone.",
+   "say": "Days later: Minecraft, Order of the Stone.",
    "shot": "a mysterious ring of tall grey stone cubes on a grassy blocky hill, warm golden sky",
    "extras": [],
    "time": "sunset",
@@ -51,7 +51,7 @@
    "motion": false
   },
   {
-   "say": "Then he cut it down to just one word.",
+   "say": "Then he cut it to one word.",
    "shot": "a single pickaxe made of small cubes stuck into a grassy dirt block, soft morning light, shallow depth of field",
    "extras": [],
    "time": "morning",
@@ -61,7 +61,7 @@
    "motion": false
   },
   {
-   "say": "That little side project went on to sell more than 300 million copies,",
+   "say": "That side project sold over 300 million copies,",
    "shot": "a huge glittering mountain of small golden cubes under a single spotlight in a dark hall",
    "extras": [],
    "time": "night",
@@ -69,7 +69,7 @@
    "motion": false
   },
   {
-   "say": "making it the best-selling video game of all time.",
+   "say": "the best-selling game of all time.",
    "shot": "a tall golden trophy built from cubes on a stone pedestal, rays of light from above",
    "extras": [],
    "must": [
@@ -78,7 +78,7 @@
    "motion": false
   },
   {
-   "say": "So, would you have kept the name Cave Game?",
+   "say": "Would you have kept Cave Game?",
    "shot": "the old chunky computer monitor glowing in the dark bedroom again, the blocky cave entrance on screen, camera slightly closer",
    "extras": [],
    "time": "night",
@@ -92,5 +92,5 @@
  "thumbnail_text": "Its First Name",
  "made_for_kids": false,
  "synthetic": false,
- "notes": "private test, not for upload"
+ "notes": "private test, not for upload; keep pictures"
 }

@@ -269,20 +269,22 @@ def seedance_clip(image_path, prompt, seconds, aspect, dest):
 TIN_TTS_VOICE = os.environ.get("TIN_TTS_VOICE", "Charon")  # clear, informative documentary voice
 TIN_READ = ("Read this aloud in clear, natural English like a friendly documentary narrator telling a "
             "fascinating story: curious, warm, confident, medium pace, never shouting.")
+TIN_SHORT_READ = ("Read this aloud in clear, natural English like an energetic gaming-history narrator on a "
+                  "short video: lively, quick, punchy pace with tight pauses, never shouting.")
 TIN_SLEEP_READ = ("Read this aloud in English like a calm late-night documentary narrator helping someone "
                   "drift off to sleep: slow, soft, low and even, relaxed pauses, no excitement.")
 
 
-def voice_for(channel, sleep=False):
+def voice_for(channel, sleep=False, fmt="long"):
     """(voice name, reading style) for Gemini speech, or None for the default engine."""
     if channel in TIN_CHANNELS:
-        return TIN_TTS_VOICE, (TIN_SLEEP_READ if sleep else TIN_READ)
+        return TIN_TTS_VOICE, (TIN_SLEEP_READ if sleep else TIN_SHORT_READ if fmt == "short" else TIN_READ)
     return None
 
 
-def tts(text, language, dest, previous_text="", next_text="", channel="", sleep=False):
+def tts(text, language, dest, previous_text="", next_text="", channel="", sleep=False, fmt="long"):
     """previous_text / next_text let ElevenLabs keep one natural flow across scene-by-scene lines."""
-    gem = voice_for(channel, sleep)
+    gem = voice_for(channel, sleep, fmt)
     if gem:  # TIN narrates with Gemini speech (owner, 6 Dec 2026)
         return tts_gemini(text, language, dest, previous_text, style=gem[1], voice=gem[0])
     if language == "en":
@@ -388,9 +390,10 @@ def _srt_time(t):
 
 
 SLEEP_GAP_SEC = 1.2  # slower breath between lines in sleep videos
+SHORT_GAP_SEC = 0.2  # TIN Shorts: tight cuts
 
 
-def narrate_scenes(scenes, lang, work, channel="", sleep=False):
+def narrate_scenes(scenes, lang, work, channel="", sleep=False, fmt="long"):
     """Record each scene's line on its own (with neighbouring lines as context), so every picture
     lasts exactly as long as its narration. Returns (voice_track, durations, captions_srt)."""
     vdir = work / "voice"
@@ -399,15 +402,16 @@ def narrate_scenes(scenes, lang, work, channel="", sleep=False):
     clips, durations = [], []
     for i, say in enumerate(says):
         prev, nxt = " ".join(says[max(0, i - 2):i]), " ".join(says[i + 1:i + 3])
-        gem = voice_for(channel, sleep)
-        speaker = f"gemini:{gem[0]}:{int(sleep)}" if gem else ELEVEN_VOICE
+        gem = voice_for(channel, sleep, fmt)
+        speaker = f"gemini:{gem[0]}:{hashlib.sha1(gem[1].encode()).hexdigest()[:6]}" if gem else ELEVEN_VOICE
         key = hashlib.sha1(f"{say}|{prev}|{nxt}|{lang}|{speaker}".encode()).hexdigest()[:10]
         mp3 = vdir / f"line_{i:03}_{key}.mp3"
         if not mp3.exists():
-            tts(say, lang, mp3, prev, nxt, channel=channel, sleep=sleep)
+            tts(say, lang, mp3, prev, nxt, channel=channel, sleep=sleep, fmt=fmt)
         speech = media_duration(mp3)
         lead = 0.25 if i == 0 else 0.0
-        dur = lead + speech + (TAIL_SEC if i == len(says) - 1 else (SLEEP_GAP_SEC if sleep else GAP_SEC))
+        gap = SLEEP_GAP_SEC if sleep else (SHORT_GAP_SEC if gem and fmt == "short" else GAP_SEC)
+        dur = lead + speech + (TAIL_SEC if i == len(says) - 1 else gap)
         dur = math.ceil(dur * 30) / 30  # whole video frames, so picture and sound never drift
         wav = vdir / f"line_{i:03}_{key}_{int(dur * 1000)}.wav"
         if not wav.exists():  # speech placed in a block of exactly the scene's length
@@ -855,7 +859,7 @@ def produce(row, skip_ai=False):
 
     locked = all(str(sc.get("say", "")).strip() for sc in scenes)
     if locked:  # every picture is timed to its own line: no drift possible
-        voice, durations, srt = narrate_scenes(scenes, lang, work, channel=channel, sleep=sleep)
+        voice, durations, srt = narrate_scenes(scenes, lang, work, channel=channel, sleep=sleep, fmt=fmt)
         script_key = None
     else:       # older rows: one recording split evenly across the pictures
         script_key = hashlib.sha1(f"{row['script']}|{lang}".encode()).hexdigest()[:8]

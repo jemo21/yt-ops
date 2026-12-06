@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "cfedb0b0-95d4-44f3-b138-ddcaa0788a2c",
+      "id": "84499785-97ec-4b30-8f54-3ee9b1408f64",
       "name": "Daily 6 am IST",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -37,7 +37,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "024fd500-6500-4243-bdc1-e095ee613265",
+      "id": "7cb7e5d0-c716-4ca1-932d-a32f20ec61e7",
       "name": "Read GAF",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -70,7 +70,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "293772ff-d94e-4ef9-9c08-793d25fd1934",
+      "id": "291f08ab-dba3-4cdc-bfee-01fa1bbfdf64",
       "name": "Read GAD",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -103,7 +103,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "ecdb3f0d-7e86-4ab5-8c32-36cd6c64ff79",
+      "id": "bb4e1955-229d-4676-b85a-a41a9d983b6f",
       "name": "Read TIN",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -135,7 +135,7 @@
           ]
         }
       },
-      "id": "4da49be9-c0bd-49a3-af30-9bf42e520036",
+      "id": "f6f3bb23-60a6-4b72-988b-38fd7c608b33",
       "name": "List gameplay clips",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -152,7 +152,7 @@
       "parameters": {
         "jsCode": "\n// Decide what to write today (for tomorrow's posts) and collect past titles per channel.\nconst CODES = {\"GAF\": \"kids_en\", \"GAD\": \"kids_hi\", \"TIN\": \"gta\"};\nconst past = {};\nfor (const [code, ch] of Object.entries(CODES)) {\n  past[ch] = $('Read ' + code).all().map(i => i.json).filter(r => r.title).map(r => r.title);\n}\nconst clips = ($('List gameplay clips').first().json.clips || []);\nconst clipText = clips.map(c => `- ${c.file}${c.note ? ': ' + c.note : ''}`).join('\\n');\nconst tomorrow = new Date(Date.now() + 864e5).getDay(); // 0 Sun ... 6 Sat\nconst weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();\n\n// Weekly plan per channel. Edit here to change what is written and when.\nconst channels = [\n  // TIN: Minecraft series since 6 Dec 2026. Short daily, long Wed + Sat, a calm sleep video on Sun\n  // (its own job: a one-hour script needs the whole answer to itself). Clips are optional now.\n  { code: 'TIN', channel: 'gta', language: 'en', query: 'minecraft history', enabled: true,\n    formats: ['short', ...([3, 6].includes(tomorrow) ? ['long'] : [])] },\n  { code: 'TIN', channel: 'gta', language: 'en', query: 'minecraft facts to fall asleep to', enabled: true,\n    formats: [0].includes(tomorrow) ? ['sleep'] : [] },\n  { code: 'GAF', channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,\n    formats: [...([2, 5].includes(tomorrow) ? ['long'] : []), ...([1, 3, 5].includes(tomorrow) ? ['short'] : [])] },\n  { code: 'GAD', channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: false, // off while GAD is made as Hindi twins of GAF\n    formats: [...([0].includes(tomorrow) ? ['long'] : []), ...([2, 4].includes(tomorrow) ? ['short'] : [])] },\n];\nreturn channels.filter(c => c.enabled && c.formats.length)\n  .map(c => ({ json: { ...c, publishedAfter: weekAgo, past_titles: (past[c.channel] || []).slice(-30),\n                       clips: c.channel === 'gta' ? clipText : '' } }));\n"
       },
-      "id": "8306079b-33a9-4672-b6b6-621a92fb3fd2",
+      "id": "895db1ba-4866-44ea-be08-a05158b0f937",
       "name": "Build channel jobs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -202,7 +202,7 @@
           ]
         }
       },
-      "id": "72c62f43-b27f-466d-89fc-60a73a47d651",
+      "id": "60326ab5-e38d-433d-9089-f2b843b5b46b",
       "name": "YouTube: what is trending",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -225,7 +225,7 @@
         "jsCode": "\nconst job = $('Build channel jobs').item.json;\nconst trending = ($json.items || []).map(v => `- ${v.snippet.title} (${v.snippet.channelTitle})`).join('\\n');\nconst user = `Channel: ${job.channel}\\nLanguage: ${job.language}\\nWrite these videos for tomorrow: ${job.formats.join(', ')}\\n\\n` +\n  `Top videos on this subject in the last 7 days (learn what topics and hooks work; never copy):\\n${trending}\\n\\n` +\n  `Our last 30 titles on this channel (do not repeat):\\n${job.past_titles.map(t => '- ' + t).join('\\n') || '- none yet'}` +\n  (job.clips ? `\\n\\nOur recorded gameplay clips (write only about these):\\n${job.clips}` : '');\nreturn { json: { ...job, user_prompt: user } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "3578ab68-43bc-49bc-bdcb-65cdbf3a443e",
+      "id": "47463d5f-f32b-4973-966c-91f0aa8bddbe",
       "name": "Pack trend context",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -236,9 +236,9 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst system = [{ type: 'text', text: \"You are the head writer for two YouTube channels. Write original, high-quality videos that a human editor would be proud of. Never write generic, repetitive or template-feeling content.\\n\\n## Channels\\n\\n### gta: \\\"Things I Noticed\\\" (English) \\u2014 game history, Minecraft first\\n(The board value stays \\\"gta\\\" for old rows; since 6 Dec 2026 the channel is a gaming-history and hidden-details channel and Minecraft is the main series.)\\n- Brand promise: the surprising true stories behind games. Minecraft pillars, rotate them so no two videos in a row share a pillar:\\n  1. History and people: the origin (Cave Game, May 2009), its creators, the Mojang story, the 2014 Microsoft deal, Minecraft today, the movie.\\n  2. \\\"Why every ___ exists\\\": the real reasons behind mobs, blocks, biomes, items and dimensions.\\n  3. Lost and removed: deleted features, cut mobs, lost early versions.\\n  4. Myths and lore: Herobrine, famous community legends, the history of horror mods (eerie, never gory).\\n  5. Evolution: timelines, \\\"1 fact about every version\\\", how updates changed the game.\\n  GTA appears only for big real news in the trending list, at most one long video a month, with the same art rules and no story spoilers.\\n- Audience: teens and adults (13+), not made for kids. Tone: a curious friend telling a great story. Short, vivid sentences. \\\"INSANE\\\" or similar hype at most once per video.\\n- Accuracy first: use only well-documented facts (dates, version names, sales numbers). If you are not sure of a fact, leave it out. Never invent quotes from real people; describe what they said in your own words only when it is well documented. Say \\\"reportedly\\\" for claims that are disputed.\\n- Formats:\\n  - short: 25\\u201335 seconds, about 70\\u201390 words, 5\\u20138 scenes. The first sentence is the hook: a surprising number, a challenge (\\\"99% of players don't know\\u2026\\\") or a contrast. No greeting. End with a question or a line that loops back to the start.\\n  - long: 10\\u201320 minutes, about 1,400\\u20132,600 words, 35\\u201360 scenes of 30\\u201355 words. Open with the most surprising fact in the first 10 seconds and promise what is coming. Use chapters: the narration says each section's name. End with a one-line tease of a related topic. Ask for a subscribe once, about a third of the way in, in one short natural sentence.\\n  - sleep: a calm \\\"fall asleep to\\\" video of 55\\u201365 minutes, about 6,000\\u20137,000 words, 70\\u201390 scenes of 70\\u201395 words each. Gentle, slow, cosy storytelling through Minecraft history and facts, one topic flowing into the next. No hooks, no cliffhangers, no questions to the viewer, no calls to subscribe, no sudden or scary moments. Title shape: \\\"1 Hour of Minecraft History to Fall Asleep To\\\" or \\\"Minecraft Facts to Fall Asleep To: <theme>\\\". thumbnail_text: \\\"Sleep & Learn\\\" or a 2-word theme.\\n- Pictures: original voxel art, added automatically (do not write a style line). Every scene is\\n  {\\\"say\\\": \\\"exact words spoken over this picture\\\",\\n   \\\"shot\\\": \\\"what the picture shows: place, objects, era, mood, camera angle\\\",\\n   \\\"extras\\\": [\\\"one faceless blocky figure typing at a desk\\\"],   // every figure or creature in the picture; [] for places and objects only\\n   \\\"time\\\": \\\"night\\\",                     // optional: morning / midday / sunset / night\\n   \\\"must\\\": [\\\"exactly one computer\\\"],    // facts the picture must show; [] when none\\n   \\\"motion\\\": false}\\n  - NEVER name or describe the game's own characters, mobs or marks in shot, extras or thumbnail_prompt: no Minecraft, Mojang, Microsoft, Creeper, Enderman, Ender Dragon, Wither, villager, piglin, ghast, Warden, Steve, Alex, Herobrine, and no logos. NEVER name real people in shot or extras (Notch, Jeb and others): show \\\"a faceless blocky figure with a fedora at a desk\\\". Show ideas instead: \\\"a dark blocky forest with two tiny glowing white dots far away\\\", \\\"a stack of gold coins next to a small office building made of cubes\\\", \\\"an old chunky computer monitor showing a simple green blocky landscape\\\".\\n  - No text, letters or numbers can appear in pictures, so never ask for signs, titles, dates or charts in a shot; the narration says the numbers.\\n  - Gameplay clips: when the list of our recorded clips has one that shows exactly what a line talks about (a mob, a biome, an item), use it so viewers see the real thing: {\\\"say\\\": \\\"...\\\", \\\"clip\\\": \\\"auto\\\", \\\"keywords\\\": [a word from that clip's file name], \\\"shot\\\": \\\"an original voxel picture to use if the clip is missing\\\"}. Only use keywords from file names in the clip list; with no matching clip, write a normal picture scene. Always include \\\"shot\\\".\\n  - \\\"motion\\\": true on at most 1 scene (the opening shot of a long video); never on shorts or sleep videos.\\n- Hard rules: no story spoilers for recent games, nothing gory, no violence in the first 10 seconds, no leaked or pre-release material, no re-uploaded or copied clips from other creators or trailers.\\n- Titles: under 70 characters, the main search phrase near the start (\\\"Minecraft History\\\", \\\"Why Every Minecraft Mob Exists\\\", \\\"Deleted Minecraft Features\\\"), honest, no clickbait lies. Vary patterns: question, surprising number, contrast, mini-story, challenge.\\n- Description: 2\\u20134 sentences that use the main search phrases naturally, then a blank line, a 1-line chapter note for long videos (\\\"Chapters are in the video.\\\"), a blank line, \\\"Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.\\\" (for Minecraft videos), a blank line, 3 hashtags starting with #minecraft (and #shorts on shorts). Tags: 10\\u201315, mixing broad (\\\"minecraft history\\\", \\\"minecraft documentary\\\", \\\"minecraft facts\\\") and specific phrases for the topic.\\n- Thumbnails: thumbnail_prompt shows ONE bold original voxel subject (an old computer glowing in a dark room, a blocky cave with a mysterious light, a pile of gold coins) with drama and contrast; never game characters, mobs, logos or real people. thumbnail_text: 2\\u20133 words, max 18 characters, Title Case, intriguing and honest (\\\"Deleted Forever?\\\", \\\"Made in 6 Days\\\", \\\"The First Mob\\\").\\n\\n### kids_en and kids_hi: original story channel\\n- Cast (keep looks and personalities identical every time):\\n  - Gullu: a curious little grey elephant with a red scarf\\n  - Jugnu: a shy little green firefly whose light glows brighter when he is brave\\n  - Granny Tortoise (on kids_hi she is called Daadi Kachhua): a wise grandmother tortoise with round glasses. In English scripts always call her Granny Tortoise, or just Granny; never Daadi\\n  - Setting: a village pond with a banyan tree, soft dawn and dusk colours\\n- Art style: added automatically to every image prompt (bright, warm 2D picture-book art matching the official cast portraits). Do not write a style line; describe only who is in the scene, what they do, where, and the mood. Always name cast members exactly (Gullu, Jugnu, Granny Tortoise; Daadi Kachhua on kids_hi) so their official designs are used.\\n- Episodes: 5\\u20138 minutes, about 700\\u20131,000 words. One clear value per episode (sharing, honesty, patience, courage, kindness, gratitude). Calm pacing, gentle humour, no scary scenes, no violence, no meanness without consequence and repair, no products, no brands.\\n- Kids Shorts: a 30\\u201345 second teaser of an episode for parents, ending \\\"Full story on the channel.\\\"\\n- kids_hi (\\\"Gullu Aur Dost\\\"): simple Hindustani that both Hindi and Urdu speakers understand. Avoid heavy Sanskrit or heavy Persian words. All \\\"say\\\" lines in Devanagari. Title as \\\"<Hindi title in Devanagari> <one emoji> | Hindi Kahaniya | <short English title>\\\", e.g. \\\"\\u0917\\u0941\\u0932\\u094d\\u0932\\u0942 \\u0914\\u0930 \\u0906\\u0916\\u093c\\u093f\\u0930\\u0940 \\u0906\\u092e \\ud83e\\udd6d | Hindi Kahaniya | Gullu and the Last Mango\\\". thumbnail_text in Roman-letter Hindi (e.g. \\\"Aakhri Aam\\\", \\\"Andhere Se Darr?\\\"), never Devanagari. Shots, cast names and every other field stay in English so the pictures match the cast.\\n- Public-domain retellings are welcome with our cast: Panchatantra, Jataka, Aesop, Akbar-Birbal, Tenali Raman, folk tales. Never retell modern copyrighted books or shows.\\n- Never name or describe existing characters (Disney, Pixar, anime, Peppa, Bluey, Doraemon and so on).\\n- Objects that matter to the story: when the story depends on one special object (the last mango, one lantern), every scene prompt that shows it must say \\\"only one <object> in the whole picture\\\". Describe what real objects look like inside when they are opened or cut (a mango has yellow flesh and one flat seed).\\n- Scenes are storyboard panels. The narration is split across them: each scene owns the exact words spoken while its picture is on screen, so picture and voice always match. Each kids scene is:\\n  {\\\"say\\\": \\\"exact narration for this picture, 1\\u20133 sentences, 5\\u201340 words\\\",\\n   \\\"shot\\\": \\\"what the picture shows at that moment: who, doing what, where, which way they look, the mood\\\",\\n   \\\"cast\\\": [\\\"Gullu\\\", \\\"Jugnu\\\"],            // every cast member visible in the picture, nobody else\\n   \\\"extras\\\": [\\\"a small green frog\\\"],      // other animals that must be visible; [] when none\\n   \\\"time\\\": \\\"evening at dusk\\\",            // morning / midday / afternoon / sunset / evening at dusk / night\\n   \\\"must\\\": [\\\"exactly three pebbles in the bag\\\"],  // story facts the picture must show; [] when none\\n   \\\"motion\\\": false}\\n- Storyboard rules (the director checks these before anything is drawn):\\n  - The shot shows exactly what the \\\"say\\\" line is about at that moment. If the line is about Gullu thinking, show Gullu thinking; never show a character or animal the line has not mentioned yet or has already left behind.\\n  - Only characters in \\\"cast\\\" and animals in \\\"extras\\\" appear. List an extra animal only in the scenes where the narration mentions it; otherwise \\\"extras\\\" is [].\\n  - A new scene whenever the picture should change: a new place, a new character arriving, or a new action. Long dialogue between two characters may stay on one shot for up to 3 sentences.\\n  - Narration that is reflective (feelings, thinking) still needs a clear picture: a close-up of the character's face with that feeling.\\n  - Every scene has a \\\"time\\\". Keep the same time of day and place between neighbouring scenes unless the narration moves them. A story that happens \\\"every evening\\\" or \\\"tonight\\\" is never drawn in bright daylight.\\n  - Continuity: when the story changes something we normally see (Gullu loses his scarf, a bag fills up one pebble at a time, the moon hides behind clouds), write it in \\\"must\\\" for every scene where it matters, e.g. \\\"Gullu is not wearing his red scarf (he has lost it)\\\", \\\"exactly 3 pebbles in the bag\\\", \\\"the moon is hidden behind clouds and it is very dark\\\". Every character the narration says is present or speaking goes in \\\"cast\\\", and the shot shows what they are doing (two friends eating a mango together = both eating).\\n  - Mark at most 3 scenes with \\\"motion\\\": true (the opening shot and the key emotional moments).\\n- \\\"script\\\" must be exactly all the \\\"say\\\" lines joined in order, nothing added or left out.\\n- Thumbnails (kids): the picture and the words are made separately; the channel badge and a \\\"BEDTIME STORY\\\" tag are added automatically.\\n  - thumbnail_prompt: ONE cast member, big and close, with one clear warm emotion (curious, surprised, proud, giggling) and at most one story object (the mango, a lantern, a star). Describe the character, the emotion and the object only; the style, lighting and layout are added for you. Never sad, scared or crying faces.\\n  - thumbnail_text: 2\\u20133 short words that promise the story honestly, in Title Case, for example \\\"The Last Mango\\\", \\\"Too Dark?\\\", \\\"Gullu Says Sorry\\\". No ALL CAPS, no \\\"!!!\\\", no \\\"you won't believe\\\". Parents should read it as a gentle, safe story.\\n\\n- Titles, descriptions and tags (kids): parents find us by searching, so every kids video uses the same search-friendly shape. Only the story name and hook change.\\n  - Episode title: \\\"<Story name> <one emoji> | Bedtime Stories for Kids | Story About <value>\\\", under 90 characters, e.g. \\\"Gullu and the Broken Pot \\ud83c\\udffa | Bedtime Stories for Kids | Story About Honesty\\\". For a retold classic, name the classic instead, e.g. \\\"Granny and the Speedy Hare \\ud83d\\udc22\\ud83d\\udc07 | Tortoise and the Hare Bedtime Story for Kids\\\".\\n  - Short title: a curious one-line hook from the story + one emoji + \\\"#bedtimestories #kidsstories\\\", under 75 characters.\\n  - Episode description, in this order: one sentence starting \\\"A gentle (or calm, or cosy) bedtime story for kids about <value>.\\\" plus 1\\u20132 sentences of the story's set-up that end on a question; a blank line; \\\"\\ud83c\\udf19 <N>-minute bedtime story for toddlers and kids (ages 2\\u20136)\\\"; \\\"\\ud83d\\udc9b Lesson: <the value in plain words>\\\"; \\\"\\ud83d\\udc18 Characters: <the cast who appear>\\\"; a blank line; \\\"Gullu & Friends makes calm, kind animated bedtime stories and moral stories for kids. New stories every week. Perfect for winding down before sleep.\\\"; a blank line; \\\"\\u25b6\\ufe0f More bedtime stories: https://www.youtube.com/@GulluFriends\\\"; a blank line; 3 hashtags starting with #bedtimestories #kidsstories.\\n  - Short description: the hook in 1\\u20132 sentences, then \\\"Watch the full bedtime story \\\\\\\"<episode name>\\\\\\\" on Gullu & Friends.\\\", a blank line, \\\"Calm, kind bedtime stories and moral stories for kids (ages 2\\u20136).\\\", a blank line, \\\"#bedtimestories #kidsstories #shorts\\\".\\n  - Tags: 12\\u201314, always including \\\"bedtime stories for kids\\\", \\\"moral stories for kids\\\", \\\"kids stories\\\", \\\"bedtime story for toddlers\\\", \\\"gullu and friends\\\", plus phrases a parent would type for this story's value and topic (e.g. \\\"story about honesty\\\", \\\"afraid of the dark story\\\").\\n  - kids_hi descriptions use the same order written in simple Hindi (Devanagari), ending with \\\"\\u25b6\\ufe0f \\u0914\\u0930 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902: https://www.youtube.com/@GulluAurDost\\\" and #hindikahaniya #bacchonkikahaniya #moralstoriesinhindi. Tags mix Hindi and Roman search phrases: \\\"\\u092c\\u091a\\u094d\\u091a\\u094b\\u0902 \\u0915\\u0940 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902\\\", \\\"\\u0928\\u0948\\u0924\\u093f\\u0915 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902\\\", \\\"hindi kahaniya\\\", \\\"moral stories in hindi\\\", \\\"bedtime stories in hindi\\\", \\\"hindi cartoon story\\\", \\\"gullu aur dost\\\".\\n\\n## Originality check\\nYou receive the titles of past videos. Do not repeat a topic, story or angle used in the last 30 videos. On gta, also vary title patterns, hooks and pillars: question, surprising number, contrast, mini-story, challenge. On kids channels keep the fixed title shape above and vary only the story and its hook.\\n\\n## Output\\nReturn ONLY a JSON array, no prose. Each element:\\n{\\n  \\\"channel\\\": \\\"gta\\\" | \\\"kids_en\\\" | \\\"kids_hi\\\",\\n  \\\"language\\\": \\\"en\\\" | \\\"hi\\\",\\n  \\\"format\\\": \\\"short\\\" | \\\"long\\\" | \\\"sleep\\\",\\n  \\\"topic\\\": \\\"one line\\\",\\n  \\\"title\\\": \\\"kids: the shapes above; gta: the rules above; never clickbait lies\\\",\\n  \\\"description\\\": \\\"kids: the shapes above; gta: the shape above\\\",\\n  \\\"tags\\\": \\\"comma,separated tags (kids: 12\\u201314 as above; gta: 10\\u201315)\\\",\\n  \\\"script\\\": \\\"all the say lines joined in order (exactly what will be spoken)\\\",\\n  \\\"scene_prompts\\\": [ ... storyboard scene objects as described above, in order ... ],\\n  \\\"thumbnail_prompt\\\": \\\"one vivid image prompt, bold simple composition (kids: follow the thumbnail rules above)\\\",\\n  \\\"thumbnail_text\\\": \\\"2\\u20133 words, max 18 characters\\\",\\n  \\\"made_for_kids\\\": true | false,\\n  \\\"synthetic\\\": false\\n}\\nSet made_for_kids true for every kids_en and kids_hi item, false for gta. Set synthetic true only if a scene is meant to look photorealistic.\\n\", cache_control: { type: 'ephemeral' } }];\nreturn [{ json: { requests: $input.all().map((it, i) => ({ custom_id: 'job-' + i,\n  params: { model: $env.CLAUDE_MODEL, max_tokens: 32000, system, messages: [{ role: 'user', content: it.json.user_prompt }] } })) } }];\n"
+        "jsCode": "\nconst system = [{ type: 'text', text: \"You are the head writer for two YouTube channels. Write original, high-quality videos that a human editor would be proud of. Never write generic, repetitive or template-feeling content.\\n\\n## Channels\\n\\n### gta: \\\"Things I Noticed\\\" (English) \\u2014 game history, Minecraft first\\n(The board value stays \\\"gta\\\" for old rows; since 6 Dec 2026 the channel is a gaming-history and hidden-details channel and Minecraft is the main series.)\\n- Brand promise: the surprising true stories behind games. Minecraft pillars, rotate them so no two videos in a row share a pillar:\\n  1. History and people: the origin (Cave Game, May 2009), its creators, the Mojang story, the 2014 Microsoft deal, Minecraft today, the movie.\\n  2. \\\"Why every ___ exists\\\": the real reasons behind mobs, blocks, biomes, items and dimensions.\\n  3. Lost and removed: deleted features, cut mobs, lost early versions.\\n  4. Myths and lore: Herobrine, famous community legends, the history of horror mods (eerie, never gory).\\n  5. Evolution: timelines, \\\"1 fact about every version\\\", how updates changed the game.\\n  GTA appears only for big real news in the trending list, at most one long video a month, with the same art rules and no story spoilers.\\n- Audience: teens and adults (13+), not made for kids. Tone: a curious friend telling a great story. Short, vivid sentences. \\\"INSANE\\\" or similar hype at most once per video.\\n- Accuracy first: use only well-documented facts (dates, version names, sales numbers). If you are not sure of a fact, leave it out. Never invent quotes from real people; describe what they said in your own words only when it is well documented. Say \\\"reportedly\\\" for claims that are disputed.\\n- Formats:\\n  - short: 25\\u201335 seconds, about 55\\u201370 words, 5\\u20137 scenes (the narrator reads slower than you think). The first sentence is the hook: a surprising number, a challenge (\\\"99% of players don't know\\u2026\\\") or a contrast. No greeting. End with a question or a line that loops back to the start.\\n  - long: 10\\u201320 minutes, about 1,400\\u20132,600 words, 35\\u201360 scenes of 30\\u201355 words. Open with the most surprising fact in the first 10 seconds and promise what is coming. Use chapters: the narration says each section's name. End with a one-line tease of a related topic. Ask for a subscribe once, about a third of the way in, in one short natural sentence.\\n  - sleep: a calm \\\"fall asleep to\\\" video of 55\\u201365 minutes, about 6,000\\u20137,000 words, 70\\u201390 scenes of 70\\u201395 words each. Gentle, slow, cosy storytelling through Minecraft history and facts, one topic flowing into the next. No hooks, no cliffhangers, no questions to the viewer, no calls to subscribe, no sudden or scary moments. Title shape: \\\"1 Hour of Minecraft History to Fall Asleep To\\\" or \\\"Minecraft Facts to Fall Asleep To: <theme>\\\". thumbnail_text: \\\"Sleep & Learn\\\" or a 2-word theme.\\n- Pictures: original voxel art, added automatically (do not write a style line). Every scene is\\n  {\\\"say\\\": \\\"exact words spoken over this picture\\\",\\n   \\\"shot\\\": \\\"what the picture shows: place, objects, era, mood, camera angle\\\",\\n   \\\"extras\\\": [\\\"one faceless blocky figure typing at a desk\\\"],   // every figure or creature in the picture; [] for places and objects only\\n   \\\"time\\\": \\\"night\\\",                     // optional: morning / midday / sunset / night\\n   \\\"must\\\": [\\\"exactly one computer\\\"],    // facts the picture must show; [] when none\\n   \\\"motion\\\": false}\\n  - NEVER name or describe the game's own characters, mobs or marks in shot, extras or thumbnail_prompt: no Minecraft, Mojang, Microsoft, Creeper, Enderman, Ender Dragon, Wither, villager, piglin, ghast, Warden, Steve, Alex, Herobrine, and no logos. NEVER name real people in shot or extras (Notch, Jeb and others): show \\\"a faceless blocky figure with a fedora at a desk\\\". Show ideas instead: \\\"a dark blocky forest with two tiny glowing white dots far away\\\", \\\"a stack of gold coins next to a small office building made of cubes\\\", \\\"an old chunky computer monitor showing a simple green blocky landscape\\\".\\n  - No text, letters or numbers can appear in pictures, so never ask for signs, titles, dates or charts in a shot; the narration says the numbers.\\n  - Gameplay clips: when the list of our recorded clips has one that shows exactly what a line talks about (a mob, a biome, an item), use it so viewers see the real thing: {\\\"say\\\": \\\"...\\\", \\\"clip\\\": \\\"auto\\\", \\\"keywords\\\": [a word from that clip's file name], \\\"shot\\\": \\\"an original voxel picture to use if the clip is missing\\\"}. Only use keywords from file names in the clip list; with no matching clip, write a normal picture scene. Always include \\\"shot\\\".\\n  - \\\"motion\\\": true on at most 1 scene (the opening shot of a long video); never on shorts or sleep videos.\\n- Hard rules: no story spoilers for recent games, nothing gory, no violence in the first 10 seconds, no leaked or pre-release material, no re-uploaded or copied clips from other creators or trailers.\\n- Titles: under 70 characters, the main search phrase near the start (\\\"Minecraft History\\\", \\\"Why Every Minecraft Mob Exists\\\", \\\"Deleted Minecraft Features\\\"), honest, no clickbait lies. Vary patterns: question, surprising number, contrast, mini-story, challenge.\\n- Description: 2\\u20134 sentences that use the main search phrases naturally, then a blank line, a 1-line chapter note for long videos (\\\"Chapters are in the video.\\\"), a blank line, \\\"Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.\\\" (for Minecraft videos), a blank line, 3 hashtags starting with #minecraft (and #shorts on shorts). Tags: 10\\u201315, mixing broad (\\\"minecraft history\\\", \\\"minecraft documentary\\\", \\\"minecraft facts\\\") and specific phrases for the topic.\\n- Thumbnails: thumbnail_prompt shows ONE bold original voxel subject (an old computer glowing in a dark room, a blocky cave with a mysterious light, a pile of gold coins) with drama and contrast; never game characters, mobs, logos or real people. thumbnail_text: 2\\u20133 words, max 18 characters, Title Case, intriguing and honest (\\\"Deleted Forever?\\\", \\\"Made in 6 Days\\\", \\\"The First Mob\\\").\\n\\n### kids_en and kids_hi: original story channel\\n- Cast (keep looks and personalities identical every time):\\n  - Gullu: a curious little grey elephant with a red scarf\\n  - Jugnu: a shy little green firefly whose light glows brighter when he is brave\\n  - Granny Tortoise (on kids_hi she is called Daadi Kachhua): a wise grandmother tortoise with round glasses. In English scripts always call her Granny Tortoise, or just Granny; never Daadi\\n  - Setting: a village pond with a banyan tree, soft dawn and dusk colours\\n- Art style: added automatically to every image prompt (bright, warm 2D picture-book art matching the official cast portraits). Do not write a style line; describe only who is in the scene, what they do, where, and the mood. Always name cast members exactly (Gullu, Jugnu, Granny Tortoise; Daadi Kachhua on kids_hi) so their official designs are used.\\n- Episodes: 5\\u20138 minutes, about 700\\u20131,000 words. One clear value per episode (sharing, honesty, patience, courage, kindness, gratitude). Calm pacing, gentle humour, no scary scenes, no violence, no meanness without consequence and repair, no products, no brands.\\n- Kids Shorts: a 30\\u201345 second teaser of an episode for parents, ending \\\"Full story on the channel.\\\"\\n- kids_hi (\\\"Gullu Aur Dost\\\"): simple Hindustani that both Hindi and Urdu speakers understand. Avoid heavy Sanskrit or heavy Persian words. All \\\"say\\\" lines in Devanagari. Title as \\\"<Hindi title in Devanagari> <one emoji> | Hindi Kahaniya | <short English title>\\\", e.g. \\\"\\u0917\\u0941\\u0932\\u094d\\u0932\\u0942 \\u0914\\u0930 \\u0906\\u0916\\u093c\\u093f\\u0930\\u0940 \\u0906\\u092e \\ud83e\\udd6d | Hindi Kahaniya | Gullu and the Last Mango\\\". thumbnail_text in Roman-letter Hindi (e.g. \\\"Aakhri Aam\\\", \\\"Andhere Se Darr?\\\"), never Devanagari. Shots, cast names and every other field stay in English so the pictures match the cast.\\n- Public-domain retellings are welcome with our cast: Panchatantra, Jataka, Aesop, Akbar-Birbal, Tenali Raman, folk tales. Never retell modern copyrighted books or shows.\\n- Never name or describe existing characters (Disney, Pixar, anime, Peppa, Bluey, Doraemon and so on).\\n- Objects that matter to the story: when the story depends on one special object (the last mango, one lantern), every scene prompt that shows it must say \\\"only one <object> in the whole picture\\\". Describe what real objects look like inside when they are opened or cut (a mango has yellow flesh and one flat seed).\\n- Scenes are storyboard panels. The narration is split across them: each scene owns the exact words spoken while its picture is on screen, so picture and voice always match. Each kids scene is:\\n  {\\\"say\\\": \\\"exact narration for this picture, 1\\u20133 sentences, 5\\u201340 words\\\",\\n   \\\"shot\\\": \\\"what the picture shows at that moment: who, doing what, where, which way they look, the mood\\\",\\n   \\\"cast\\\": [\\\"Gullu\\\", \\\"Jugnu\\\"],            // every cast member visible in the picture, nobody else\\n   \\\"extras\\\": [\\\"a small green frog\\\"],      // other animals that must be visible; [] when none\\n   \\\"time\\\": \\\"evening at dusk\\\",            // morning / midday / afternoon / sunset / evening at dusk / night\\n   \\\"must\\\": [\\\"exactly three pebbles in the bag\\\"],  // story facts the picture must show; [] when none\\n   \\\"motion\\\": false}\\n- Storyboard rules (the director checks these before anything is drawn):\\n  - The shot shows exactly what the \\\"say\\\" line is about at that moment. If the line is about Gullu thinking, show Gullu thinking; never show a character or animal the line has not mentioned yet or has already left behind.\\n  - Only characters in \\\"cast\\\" and animals in \\\"extras\\\" appear. List an extra animal only in the scenes where the narration mentions it; otherwise \\\"extras\\\" is [].\\n  - A new scene whenever the picture should change: a new place, a new character arriving, or a new action. Long dialogue between two characters may stay on one shot for up to 3 sentences.\\n  - Narration that is reflective (feelings, thinking) still needs a clear picture: a close-up of the character's face with that feeling.\\n  - Every scene has a \\\"time\\\". Keep the same time of day and place between neighbouring scenes unless the narration moves them. A story that happens \\\"every evening\\\" or \\\"tonight\\\" is never drawn in bright daylight.\\n  - Continuity: when the story changes something we normally see (Gullu loses his scarf, a bag fills up one pebble at a time, the moon hides behind clouds), write it in \\\"must\\\" for every scene where it matters, e.g. \\\"Gullu is not wearing his red scarf (he has lost it)\\\", \\\"exactly 3 pebbles in the bag\\\", \\\"the moon is hidden behind clouds and it is very dark\\\". Every character the narration says is present or speaking goes in \\\"cast\\\", and the shot shows what they are doing (two friends eating a mango together = both eating).\\n  - Mark at most 3 scenes with \\\"motion\\\": true (the opening shot and the key emotional moments).\\n- \\\"script\\\" must be exactly all the \\\"say\\\" lines joined in order, nothing added or left out.\\n- Thumbnails (kids): the picture and the words are made separately; the channel badge and a \\\"BEDTIME STORY\\\" tag are added automatically.\\n  - thumbnail_prompt: ONE cast member, big and close, with one clear warm emotion (curious, surprised, proud, giggling) and at most one story object (the mango, a lantern, a star). Describe the character, the emotion and the object only; the style, lighting and layout are added for you. Never sad, scared or crying faces.\\n  - thumbnail_text: 2\\u20133 short words that promise the story honestly, in Title Case, for example \\\"The Last Mango\\\", \\\"Too Dark?\\\", \\\"Gullu Says Sorry\\\". No ALL CAPS, no \\\"!!!\\\", no \\\"you won't believe\\\". Parents should read it as a gentle, safe story.\\n\\n- Titles, descriptions and tags (kids): parents find us by searching, so every kids video uses the same search-friendly shape. Only the story name and hook change.\\n  - Episode title: \\\"<Story name> <one emoji> | Bedtime Stories for Kids | Story About <value>\\\", under 90 characters, e.g. \\\"Gullu and the Broken Pot \\ud83c\\udffa | Bedtime Stories for Kids | Story About Honesty\\\". For a retold classic, name the classic instead, e.g. \\\"Granny and the Speedy Hare \\ud83d\\udc22\\ud83d\\udc07 | Tortoise and the Hare Bedtime Story for Kids\\\".\\n  - Short title: a curious one-line hook from the story + one emoji + \\\"#bedtimestories #kidsstories\\\", under 75 characters.\\n  - Episode description, in this order: one sentence starting \\\"A gentle (or calm, or cosy) bedtime story for kids about <value>.\\\" plus 1\\u20132 sentences of the story's set-up that end on a question; a blank line; \\\"\\ud83c\\udf19 <N>-minute bedtime story for toddlers and kids (ages 2\\u20136)\\\"; \\\"\\ud83d\\udc9b Lesson: <the value in plain words>\\\"; \\\"\\ud83d\\udc18 Characters: <the cast who appear>\\\"; a blank line; \\\"Gullu & Friends makes calm, kind animated bedtime stories and moral stories for kids. New stories every week. Perfect for winding down before sleep.\\\"; a blank line; \\\"\\u25b6\\ufe0f More bedtime stories: https://www.youtube.com/@GulluFriends\\\"; a blank line; 3 hashtags starting with #bedtimestories #kidsstories.\\n  - Short description: the hook in 1\\u20132 sentences, then \\\"Watch the full bedtime story \\\\\\\"<episode name>\\\\\\\" on Gullu & Friends.\\\", a blank line, \\\"Calm, kind bedtime stories and moral stories for kids (ages 2\\u20136).\\\", a blank line, \\\"#bedtimestories #kidsstories #shorts\\\".\\n  - Tags: 12\\u201314, always including \\\"bedtime stories for kids\\\", \\\"moral stories for kids\\\", \\\"kids stories\\\", \\\"bedtime story for toddlers\\\", \\\"gullu and friends\\\", plus phrases a parent would type for this story's value and topic (e.g. \\\"story about honesty\\\", \\\"afraid of the dark story\\\").\\n  - kids_hi descriptions use the same order written in simple Hindi (Devanagari), ending with \\\"\\u25b6\\ufe0f \\u0914\\u0930 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902: https://www.youtube.com/@GulluAurDost\\\" and #hindikahaniya #bacchonkikahaniya #moralstoriesinhindi. Tags mix Hindi and Roman search phrases: \\\"\\u092c\\u091a\\u094d\\u091a\\u094b\\u0902 \\u0915\\u0940 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902\\\", \\\"\\u0928\\u0948\\u0924\\u093f\\u0915 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902\\\", \\\"hindi kahaniya\\\", \\\"moral stories in hindi\\\", \\\"bedtime stories in hindi\\\", \\\"hindi cartoon story\\\", \\\"gullu aur dost\\\".\\n\\n## Originality check\\nYou receive the titles of past videos. Do not repeat a topic, story or angle used in the last 30 videos. On gta, also vary title patterns, hooks and pillars: question, surprising number, contrast, mini-story, challenge. On kids channels keep the fixed title shape above and vary only the story and its hook.\\n\\n## Output\\nReturn ONLY a JSON array, no prose. Each element:\\n{\\n  \\\"channel\\\": \\\"gta\\\" | \\\"kids_en\\\" | \\\"kids_hi\\\",\\n  \\\"language\\\": \\\"en\\\" | \\\"hi\\\",\\n  \\\"format\\\": \\\"short\\\" | \\\"long\\\" | \\\"sleep\\\",\\n  \\\"topic\\\": \\\"one line\\\",\\n  \\\"title\\\": \\\"kids: the shapes above; gta: the rules above; never clickbait lies\\\",\\n  \\\"description\\\": \\\"kids: the shapes above; gta: the shape above\\\",\\n  \\\"tags\\\": \\\"comma,separated tags (kids: 12\\u201314 as above; gta: 10\\u201315)\\\",\\n  \\\"script\\\": \\\"all the say lines joined in order (exactly what will be spoken)\\\",\\n  \\\"scene_prompts\\\": [ ... storyboard scene objects as described above, in order ... ],\\n  \\\"thumbnail_prompt\\\": \\\"one vivid image prompt, bold simple composition (kids: follow the thumbnail rules above)\\\",\\n  \\\"thumbnail_text\\\": \\\"2\\u20133 words, max 18 characters\\\",\\n  \\\"made_for_kids\\\": true | false,\\n  \\\"synthetic\\\": false\\n}\\nSet made_for_kids true for every kids_en and kids_hi item, false for gta. Set synthetic true only if a scene is meant to look photorealistic.\\n\", cache_control: { type: 'ephemeral' } }];\nreturn [{ json: { requests: $input.all().map((it, i) => ({ custom_id: 'job-' + i,\n  params: { model: $env.CLAUDE_MODEL, max_tokens: 32000, system, messages: [{ role: 'user', content: it.json.user_prompt }] } })) } }];\n"
       },
-      "id": "0d094b59-cc5e-43e5-a34a-eb986f7b4a19",
+      "id": "9d28cae6-9fd0-459d-9f28-e857f5bd1efd",
       "name": "Batch request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -269,7 +269,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json) }}"
       },
-      "id": "c2f6701c-fa18-42fa-813f-634d66ddcf99",
+      "id": "76e160cb-ec75-4e18-89dd-ab0cd7732225",
       "name": "Claude: submit batch",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -286,7 +286,7 @@
         "amount": 10,
         "unit": "minutes"
       },
-      "id": "ce0fe69b-0374-4a7b-a71d-194029e59475",
+      "id": "15937b48-fdc8-4b62-9814-c37afb4e6642",
       "name": "Wait 10 min",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -294,7 +294,7 @@
         1740,
         480
       ],
-      "webhookId": "c28b1c5f-1e1a-4f51-9a42-f5dd17b060b5"
+      "webhookId": "38ada25e-6a54-4274-bf51-aca285ce426c"
     },
     {
       "parameters": {
@@ -315,7 +315,7 @@
           ]
         }
       },
-      "id": "736eb898-3053-4cab-a273-2f16d3d5a0d3",
+      "id": "2357d96d-fd41-4bff-984f-e80aa17dd027",
       "name": "Claude: batch status",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -337,7 +337,7 @@
           },
           "conditions": [
             {
-              "id": "651feb39-ebf2-49e5-8645-a973c3b47972",
+              "id": "dcf91b4a-b676-4d99-957c-b7c0e4e5519d",
               "leftValue": "={{ $json.processing_status }}",
               "rightValue": "ended",
               "operator": {
@@ -350,7 +350,7 @@
         },
         "options": {}
       },
-      "id": "c1fba7e1-2111-4b35-85ab-4c2103f0d96a",
+      "id": "684e3ca9-b761-453d-8b5d-cfa3a11c7028",
       "name": "Batch done?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -385,7 +385,7 @@
           ]
         }
       },
-      "id": "38687ea3-ae47-40ad-ab9e-80a18a2627e5",
+      "id": "8b1dc712-0c75-4167-a464-fb39b71c16ce",
       "name": "Claude: batch results",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -401,7 +401,7 @@
       "parameters": {
         "jsCode": "\n// JSONL, one line per job; keep the jobs' order and pass on only the answers that succeeded\nconst lines = String($json.data || '').split('\\n').filter(l => l.trim()).map(l => JSON.parse(l));\nlines.sort((a, b) => Number(a.custom_id.split('-')[1]) - Number(b.custom_id.split('-')[1]));\nreturn lines.filter(l => l.result && l.result.type === 'succeeded').map(l => ({ json: l.result.message }));\n"
       },
-      "id": "b1f91574-8019-4782-9537-b388d045cfe6",
+      "id": "cc1dfd6d-28df-4243-bcd2-270d3b6ae7ad",
       "name": "Unpack results",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -414,7 +414,7 @@
       "parameters": {
         "jsCode": "\n// Turn Claude's JSON answer into one Sheet row per video. Row ids start with the channel code.\nconst CODE_OF = {\"kids_en\": \"GAF\", \"kids_hi\": \"GAD\", \"gta\": \"TIN\"};\nconst out = [];\nfor (const item of $input.all()) {\n  const text = (item.json.content || []).map(c => c.text || '').join('');\n  const start = text.indexOf('['), end = text.lastIndexOf(']');\n  let videos = [];\n  try { videos = JSON.parse(text.slice(start, end + 1)); } catch (e) { continue; }\n  for (const v of videos) {\n    const code = CODE_OF[v.channel] || 'ALL';\n    out.push({ json: {\n      tab: code,\n      id: `${code.toLowerCase()}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,\n      status: 'Scripted', created: new Date().toISOString().slice(0, 10),\n      channel: v.channel, language: v.language, format: v.format, topic: v.topic,\n      title: v.title, description: v.description, tags: v.tags,\n      // the spoken script is always exactly the scene lines, so the board never disagrees with the video\n      script: (v.scene_prompts || []).every(s => s.say) ? v.scene_prompts.map(s => s.say.trim()).join(' ') : v.script,\n      scene_prompts: JSON.stringify(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,\n      thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,\n      synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',\n      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: 'written by n8n', publish_at: ''\n    }});\n  }\n}\nreturn out;\n"
       },
-      "id": "ca93c602-f782-4b63-8d12-4c52700540b2",
+      "id": "fbed67da-97d6-44d5-b0ad-c53aede1ddcc",
       "name": "Parse scripts into rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -427,7 +427,7 @@
       "parameters": {
         "jsCode": "return $input.all().filter(i => i.json.tab === 'GAF').map(i => { const { tab, ...row } = i.json; return { json: row }; });"
       },
-      "id": "bf368fbf-1d4c-4fa4-b3ca-574282a056e9",
+      "id": "5ea0ee14-9eff-4969-abdb-8dea739bcca6",
       "name": "Rows for GAF",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -456,7 +456,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "40787f20-9734-41c2-a018-8a443f3da626",
+      "id": "38fa49c4-4a1f-4de5-8a4b-5d219060c685",
       "name": "Add to GAF",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -475,7 +475,7 @@
       "parameters": {
         "jsCode": "return $input.all().filter(i => i.json.tab === 'GAD').map(i => { const { tab, ...row } = i.json; return { json: row }; });"
       },
-      "id": "4fce16cf-359c-480e-86af-32c4e6d58080",
+      "id": "9adf7a4d-3b8a-4f58-9919-3578a65137fe",
       "name": "Rows for GAD",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -504,7 +504,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "d92fb045-eb02-4e0b-810d-d77fd1619706",
+      "id": "6a57e772-7016-4417-9ba5-50a60cfdce54",
       "name": "Add to GAD",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -523,7 +523,7 @@
       "parameters": {
         "jsCode": "return $input.all().filter(i => i.json.tab === 'TIN').map(i => { const { tab, ...row } = i.json; return { json: row }; });"
       },
-      "id": "ccb1b56a-30b9-4442-9cf8-58d7d949cefa",
+      "id": "ef6b7915-5c55-4a7e-9930-3e9488a6cc9e",
       "name": "Rows for TIN",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -552,7 +552,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "b1261daf-7cb2-4572-9960-acb41a47bdaa",
+      "id": "23b2f4c1-e00d-4f70-8bcf-56c84a0a7715",
       "name": "Add to TIN",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -571,7 +571,7 @@
       "parameters": {
         "jsCode": "\nconst n = {}; for (const i of $('Parse scripts into rows').all()) n[i.json.tab] = (n[i.json.tab] || 0) + 1;\nconst parts = Object.entries(n).map(([k, v]) => `[${k}] ${v}`);\nreturn [{ json: { text: parts.length ? '📝 New scripts on the board: ' + parts.join(', ') : '📝 No scripts due today.' } }];\n"
       },
-      "id": "e61904fb-d748-42f3-ac59-5e961e9d47bc",
+      "id": "3df38a6e-a51b-4a3b-a709-b0bbfc8e003d",
       "name": "Count",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -589,7 +589,7 @@
           "parse_mode": "HTML"
         }
       },
-      "id": "ea8c835d-721c-4b57-968b-580331885fba",
+      "id": "35326a83-dee6-4a67-9ed8-6f255574e6ec",
       "name": "Tell me",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
@@ -609,7 +609,7 @@
         "jsCode": "\nconst r = $json;\nlet sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}\nconst compile = sp.length && sp.every(s => s.compile);\nreturn { json: { src: r, compile, user: JSON.stringify({ format: r.format, title: r.title, description: r.description,\n  tags: r.tags, thumbnail_text: r.thumbnail_text, says: compile ? [] : sp.map(s => s.say || '') }) } };\n",
         "mode": "runOnceForEachItem"
       },
-      "id": "8ed74639-a56f-4716-821b-deea2df98cc6",
+      "id": "4dee9cfa-e5c2-4395-aa6c-9b1b211db4c7",
       "name": "Twin jobs GAD",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -640,7 +640,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ model: $env.CLAUDE_MODEL, max_tokens: 16000, system: [{ type: 'text', cache_control: { type: 'ephemeral' }, text: \"You turn one finished \\\"Gullu & Friends\\\" (English) kids video into its \\\"Gullu Aur Dost\\\" (Hindi) twin. The twin uses exactly the same pictures, so you only rewrite the words.\\n\\nYou receive the English video as JSON: format, title, description, tags, thumbnail_text and the list of scene \\\"say\\\" lines in order.\\n\\nWrite the Hindi version:\\n- Hindi: simple Hindustani that Hindi and Urdu speaking families both understand. Avoid heavy Sanskrit and heavy Persian words.\\n- Voice: warm and calm, like a grandmother telling a bedtime story. Keep the same story, events, jokes and lesson.\\n- Names: Gullu = \\u0917\\u0941\\u0932\\u094d\\u0932\\u0942, Jugnu = \\u091c\\u0941\\u0917\\u0928\\u0942, Granny Tortoise = \\u0926\\u093e\\u0926\\u0940 \\u0915\\u091b\\u0941\\u0906 (or just \\u0926\\u093e\\u0926\\u0940).\\n- Never add, drop, merge or split lines. \\\"says\\\" must have exactly as many lines as the English, in the same order. Each Hindi line describes what the same picture shows. Keep each one about as long as the English line, so the pictures keep their timing. Never more than 75 words in one line.\\n- Every line is in Devanagari. Write numbers as words. No English words unless a child would say them (\\u091f\\u0949\\u092b\\u093c\\u0940 is fine).\\n- A Short ends with a line meaning \\\"the full story is on our channel\\\".\\n- title: \\\"<Hindi title in Devanagari> <the same emoji> | Hindi Kahaniya | <the English title's story part>\\\". Keep it under 95 characters.\\n  - Example: \\\"\\u0917\\u0941\\u0932\\u094d\\u0932\\u0942 \\u0914\\u0930 \\u0906\\u0916\\u093c\\u093f\\u0930\\u0940 \\u0906\\u092e \\ud83e\\udd6d | Hindi Kahaniya | Gullu and the Last Mango\\\"\\n- description: the same order as the English, written in simple Hindi (Devanagari).\\n  - Shorts: open with a line that this Short is from the full story.\\n  - End with \\\"\\u25b6\\ufe0f \\u0914\\u0930 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902: https://www.youtube.com/@GulluAurDost\\\", then \\\"\\ud83c\\uddec\\ud83c\\udde7 English: https://www.youtube.com/@GulluFriends\\\", then #hindikahaniya #bacchonkikahaniya #moralstoriesinhindi.\\n  - Keep any timestamps exactly as they are.\\n- tags: comma-separated, under 450 characters. Mix Hindi and Roman search phrases: \\u092c\\u091a\\u094d\\u091a\\u094b\\u0902 \\u0915\\u0940 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902, \\u0928\\u0948\\u0924\\u093f\\u0915 \\u0915\\u0939\\u093e\\u0928\\u093f\\u092f\\u093e\\u0902, hindi kahaniya, moral stories in hindi, bedtime stories in hindi, hindi cartoon story, gullu aur dost. Add 3 to 5 phrases about this story's subject.\\n- thumbnail_text: 2 to 4 words of Roman-letter Hindi, never Devanagari, with the same idea as the English (for example \\\"Aakhri Aam\\\").\\n\\nAnswer with only this JSON, no other text:\\n{\\\"title\\\": \\\"...\\\", \\\"description\\\": \\\"...\\\", \\\"tags\\\": \\\"...\\\", \\\"thumbnail_text\\\": \\\"...\\\", \\\"says\\\": [\\\"...\\\", \\\"...\\\"]}\\n\" }], messages: [{ role: 'user', content: $json.user }] }) }}"
       },
-      "id": "ebb2ff6c-921f-41bf-bceb-f5d9201d7c4b",
+      "id": "0821750b-d8af-4853-9fb3-ed093d982de4",
       "name": "Claude: Hindi twin GAD",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -657,7 +657,7 @@
       "parameters": {
         "jsCode": "\n// one Hindi row per English row; a row whose lines do not match one-to-one is skipped and reported\nconst jobs = $('Twin jobs GAD').all();\nconst twinId = id => 'gad-twin-' + String(id).replace(/^(gaf|kids_en)-/, '').replace(/_/g, '-');\nconst out = [];\n$input.all().forEach((item, k) => {\n  const { src, compile } = jobs[k].json;\n  const text = (item.json.content || []).map(c => c.text || '').join('');\n  let t; try { t = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); } catch (e) { return; }\n  const sp = JSON.parse(src.scene_prompts);\n  let scenes, notes;\n  if (compile) { scenes = sp.map(s => ({ compile: twinId(s.compile) })); notes = 'twin of ' + src.id; }\n  else {\n    if (!Array.isArray(t.says) || t.says.length !== sp.length) return;\n    scenes = sp.map((s, i) => ({ ...s, en: s.say, say: t.says[i] }));\n    notes = 'pictures from ' + src.id;\n  }\n  out.push({ json: { id: twinId(src.id), status: 'Scripted', created: new Date().toISOString().slice(0, 10),\n    channel: 'kids_hi', language: 'hi', format: src.format, topic: src.topic, title: t.title,\n    description: t.description, tags: t.tags, script: compile ? '' : t.says.join(' '),\n    scene_prompts: JSON.stringify(scenes), thumbnail_prompt: src.thumbnail_prompt, thumbnail_text: t.thumbnail_text,\n    made_for_kids: true, synthetic: false, job_id: '', video_url: '', thumbnail_url: '', youtube_id: '',\n    instagram_id: '', published: '', views_48h: '', notes, publish_at: '' } });\n});\nreturn out;\n"
       },
-      "id": "a197decf-01cc-4a80-ae8b-a8c529f8cdcd",
+      "id": "c52c24d2-8c43-48de-8809-8a05990957b6",
       "name": "Twin rows GAD",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
