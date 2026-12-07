@@ -15,7 +15,7 @@ import requests
 
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 QA_MODEL = os.environ.get("QA_MODEL", "claude-sonnet-5-5")
-QA_VERSION = 7  # bump when the review rules change, so every picture is checked again
+QA_VERSION = 8  # bump when the review rules change, so every picture is checked again
 QA = os.environ.get("VISUAL_QA", "on").lower() != "off"
 
 CAST = ["Gullu", "Jugnu", "Granny Tortoise", "Daadi Kachhua"]
@@ -140,7 +140,7 @@ def lint(scenes, fmt="long", language="en", channel=""):
 
 REVIEW_RULES = (
         "You are the director of a children's picture-book cartoon. You check one picture at a time against its shot.\n"
-        "Cast looks: Gullu is a small grey baby elephant with a red knitted scarf and no tusks at all; Jugnu is a small round "
+        "Cast looks: Gullu is a small grey baby elephant with a red knitted scarf, exactly one trunk and no tusks; Jugnu is a small round "
         "green firefly with striped antennae and a glowing tail; Granny Tortoise is an old tortoise with "
         "round gold glasses.\n"
         "The story world is a green Indian village pond with a banyan tree, lotus leaves, reeds and mango trees. "
@@ -161,7 +161,7 @@ REVIEW_RULES = (
         "glasses or scarf, tusks on Gullu, wearing clothes such as a shawl, a different species look); an art style that clearly "
         "differs from bright, clean-outlined, saturated 2D picture-book art (watercolour, pencil sketch, muted "
         "washed-out colours); houses, huts, buildings, furniture or an indoor room; "
-        "broken anatomy (extra limbs, merged bodies); "
+        "broken anatomy (extra limbs, merged bodies, an elephant with two trunks or two heads, an extra tail); "
         "a picture that contradicts the narration: a character's face showing a different feeling from the "
         "one the narration describes (smiling when the line says sad, scared, wobbly or sorry); a character "
         "the narration says is there, speaking or acting who is missing; an action the narration describes "
