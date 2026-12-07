@@ -31,6 +31,7 @@ import requests
 
 import director
 import parallax
+import usage
 import thumbs
 
 OUT_DIR = Path(os.environ.get("OUT_DIR", "/data/files"))
@@ -186,7 +187,9 @@ def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=(), size=None):
             time.sleep(5 * (attempt + 1))
             continue
         r.raise_for_status()
-        parts, why = gemini_parts(r.json())
+        reply = r.json()
+        parts, why = gemini_parts(reply)
+        usage.gemini("image", model, reply, fallback_image=bool(parts))
         for part in parts or []:
             data = part.get("inlineData") or part.get("inline_data")
             if data:
@@ -286,6 +289,7 @@ def seedance_clip(image_path, prompt, seconds, aspect, dest):
     seconds = min(max(round(seconds), 4), 10)
     log(f"motion shot via {provider}: {seconds}s {aspect}")
     SEEDANCE[provider](image_path, prompt, seconds, aspect, dest)
+    usage.record("motion", f"{provider}:seedance", usage.prices().get("motion_clip_estimate", 0.4), seconds=seconds)
     return dest
 
 
@@ -321,6 +325,8 @@ def tts(text, language, dest, previous_text="", next_text="", channel="", sleep=
             params={"output_format": "mp3_44100_128"},
             headers={"xi-api-key": ELEVEN_KEY},
             json=body, timeout=300)
+        if r.ok:  # plan-based: characters are counted, marginal cost is 0 (see prices.json)
+            usage.record("voice", "elevenlabs", usage.prices().get("elevenlabs_marginal", 0), characters=len(text))
     elif not (AZURE_KEY and os.environ.get("TTS_HI", "gemini").lower() == "azure"):
         return tts_gemini(text, language, dest, previous_text)
     else:
@@ -371,7 +377,9 @@ def tts_gemini(text, language, dest, previous_text="", style=None, voice=None):
                 last = f"{model}: HTTP {r.status_code}"
                 break
             r.raise_for_status()
-            parts, why = gemini_parts(r.json())
+            reply = r.json()
+            parts, why = gemini_parts(reply)
+            usage.gemini("voice", model, reply)
             audio = next((p["inlineData"]["data"] for p in parts or [] if "inlineData" in p), None)
             if not audio:
                 last = f"{model}: {why or 'no audio in reply'}"
@@ -902,6 +910,7 @@ def produce(row, skip_ai=False):
     fmt = row.get("format", "long")
     lang = row.get("language", "en")
     channel = row.get("channel", "")
+    usage.CURRENT.update(row=row.get("id", ""), channel=channel)
     sleep = fmt == "sleep"  # TIN's 1-3 hour calm videos: slower voice, longer pauses, gentle zoom
     w, h, aspect = SIZES[fmt]
     work = OUT_DIR / "work" / rid

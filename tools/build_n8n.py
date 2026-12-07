@@ -367,6 +367,16 @@ code(w, "Unpack results", r"""
 // JSONL, one line per job; keep the jobs' order and pass on only the answers that succeeded
 const lines = String($json.data || '').split('\n').filter(l => l.trim()).map(l => JSON.parse(l));
 lines.sort((a, b) => Number(a.custom_id.split('-')[1]) - Number(b.custom_id.split('-')[1]));
+// cost ledger: report each answer's token usage to the producer (never blocks the scripts)
+for (const l of lines) {
+  const u = l.result && l.result.type === 'succeeded' && l.result.message && l.result.message.usage;
+  if (!u) continue;
+  try {
+    await this.helpers.httpRequest({ method: 'POST', url: 'http://producer:8000/usage/add', json: true,
+      headers: { 'x-token': $env.PRODUCER_TOKEN },
+      body: { kind: 'scripts', model: $env.CLAUDE_MODEL, usage: u, batch: true, channel: 'all', row: 'daily scripts' } });
+  } catch (e) { /* ledger is best-effort */ }
+}
 return lines.filter(l => l.result && l.result.type === 'succeeded').map(l => ({ json: l.result.message }));
 """, [x + 1920, 480])
 

@@ -31,6 +31,8 @@ def make_brand():
                 pr.gemini_image(prompt, aspect, dest, pr.THUMB_MODEL)
 
         with LOCK:
+            import usage
+            usage.CURRENT.update(row="brand-art", channel="all")
             made = brand.make_all(pr.OUT_DIR, pr.cast_portraits(), draw_art)
         if made:
             print(f"[producer] brand artwork made: {made}", flush=True)
@@ -60,6 +62,27 @@ def worker(job_id, row):
             JOBS[job_id] = {"status": "error", "error": msg[:500], "row_id": row.get("id"), "finished": time.time()}
 
 
+@app.get("/usage")
+def usage_day(date: str = "", x_token: str = Header(default="")):
+    """Spend for one IST day (default yesterday), from the cost ledger. date=YYYY-MM-DD."""
+    check(x_token)
+    import usage
+    if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+    return usage.day_summary(date or None)
+
+
+@app.post("/usage/add")
+def usage_add(body: dict, x_token: str = Header(default="")):
+    """n8n reports Claude script-batch usage: {"kind": "scripts", "model", "usage": {...}, "batch": true}."""
+    check(x_token)
+    import usage
+    usage.CURRENT.update(row=str(body.get("row", ""))[:80], channel=str(body.get("channel", "all"))[:20])
+    usage.anthropic(str(body.get("kind", "scripts"))[:20], str(body.get("model", "claude-sonnet-5-5"))[:60],
+                    body.get("usage") or {}, batch=bool(body.get("batch", True)))
+    return {"ok": True}
+
+
 @app.post("/voice-samples")
 def voice_samples(body: dict, x_token: str = Header(default="")):
     """Make short narration samples to compare voices: {"text", "label", "voices": [{"engine","voice",...}]}."""
@@ -77,7 +100,7 @@ def health():
     busy = any(j.get("status") in ("queued", "running")
                or (not j.get("fetched") and now - j.get("finished", 0) < 1800)
                for j in JOBS.values())
-    return {"ok": True, "busy": busy, "features": ["twins", "voice-samples", "review-cache", "hindi-lint", "dub", "dub2", "dub3", "tin-minecraft", "reuse-pictures", "gemini-retry", "loudnorm", "dub4"]}  # features: lets n8n/Claude check the deployed code
+    return {"ok": True, "busy": busy, "features": ["twins", "voice-samples", "review-cache", "hindi-lint", "dub", "dub2", "dub3", "tin-minecraft", "reuse-pictures", "gemini-retry", "loudnorm", "usage-ledger", "dub4"]}  # features: lets n8n/Claude check the deployed code
 
 
 @app.get("/clips")

@@ -232,6 +232,11 @@ def review(image_path, sc, style_note="", refs=(), channel=""):
                   {"type": "image", "source": {"type": "base64", "media_type": media, "data": data}},
                   {"type": "text", "text": scene}]}]})
     r.raise_for_status()
+    try:
+        import usage
+        usage.anthropic("review", QA_MODEL, r.json().get("usage"))
+    except Exception:
+        pass
     text = "".join(b.get("text", "") for b in r.json().get("content", []))
     m = re.search(r"\{.*\}", text, re.S)
     if not m:
