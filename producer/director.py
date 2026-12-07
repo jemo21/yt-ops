@@ -15,7 +15,7 @@ import requests
 
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 QA_MODEL = os.environ.get("QA_MODEL", "claude-sonnet-5-5")
-QA_VERSION = 8  # bump when the review rules change, so every picture is checked again
+QA_VERSION = 9  # bump when the review rules change, so every picture is checked again
 QA = os.environ.get("VISUAL_QA", "on").lower() != "off"
 
 CAST = ["Gullu", "Jugnu", "Granny Tortoise", "Daadi Kachhua"]
@@ -161,7 +161,7 @@ REVIEW_RULES = (
         "glasses or scarf, tusks on Gullu, wearing clothes such as a shawl, a different species look); an art style that clearly "
         "differs from bright, clean-outlined, saturated 2D picture-book art (watercolour, pencil sketch, muted "
         "washed-out colours); houses, huts, buildings, furniture or an indoor room; "
-        "broken anatomy (extra limbs, merged bodies, an elephant with two trunks or two heads, an extra tail); "
+        "broken anatomy (extra limbs, merged bodies, an elephant with two trunks or two heads, an extra tail, a front leg lifted and curled like an arm so that it looks like a second trunk); "
         "a picture that contradicts the narration: a character's face showing a different feeling from the "
         "one the narration describes (smiling when the line says sad, scared, wobbly or sorry); a character "
         "the narration says is there, speaking or acting who is missing; an action the narration describes "

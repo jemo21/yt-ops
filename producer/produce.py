@@ -102,7 +102,7 @@ STYLES = {"kids_en": KIDS_STYLE, "kids_hi": KIDS_STYLE, "gta": TIN_STYLE}
 TIN_CHANNELS = ("gta",)
 # Expanded inside every image prompt so the cast looks the same in every scene.
 CHARACTERS = {
-    "Gullu": "Gullu (a small grey baby elephant with big pink-lined ears, exactly ONE trunk, NO tusks, and a red knitted scarf)",
+    "Gullu": "Gullu (a small grey baby elephant with big pink-lined ears, exactly ONE trunk, NO tusks, and a red knitted scarf; he stands and walks on all four legs like a real elephant and never lifts a front leg like an arm)",
     "Jugnu": "Jugnu (a small round green firefly with big brown eyes, striped antennae and a glowing yellow tail)",
     # English stories call her Granny Tortoise; Hindi-Urdu stories call her Daadi Kachhua.
     "Granny Tortoise": "Granny Tortoise (an old grandmother tortoise with a brown patterned shell and round gold glasses)",
