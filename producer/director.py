@@ -15,7 +15,7 @@ import requests
 
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 QA_MODEL = os.environ.get("QA_MODEL", "claude-sonnet-5-5")
-QA_VERSION = 6  # bump when the review rules change, so every picture is checked again
+QA_VERSION = 7  # bump when the review rules change, so every picture is checked again
 QA = os.environ.get("VISUAL_QA", "on").lower() != "off"
 
 CAST = ["Gullu", "Jugnu", "Granny Tortoise", "Daadi Kachhua"]
@@ -140,7 +140,7 @@ def lint(scenes, fmt="long", language="en", channel=""):
 
 REVIEW_RULES = (
         "You are the director of a children's picture-book cartoon. You check one picture at a time against its shot.\n"
-        "Cast looks: Gullu is a small grey baby elephant with a red knitted scarf; Jugnu is a small round "
+        "Cast looks: Gullu is a small grey baby elephant with a red knitted scarf and no tusks at all; Jugnu is a small round "
         "green firefly with striped antennae and a glowing tail; Granny Tortoise is an old tortoise with "
         "round gold glasses.\n"
         "The story world is a green Indian village pond with a banyan tree, lotus leaves, reeds and mango trees. "
@@ -158,7 +158,7 @@ REVIEW_RULES = (
         "(a mango cut open showing orange segments); visible text or letters; a white frame or border; "
         "lighting that clearly contradicts the time of day (bright midday sun when it should be evening or night); "
         "a cast member who looks clearly different from the official design above (different colour, missing "
-        "glasses or scarf, wearing clothes such as a shawl, a different species look); an art style that clearly "
+        "glasses or scarf, tusks on Gullu, wearing clothes such as a shawl, a different species look); an art style that clearly "
         "differs from bright, clean-outlined, saturated 2D picture-book art (watercolour, pencil sketch, muted "
         "washed-out colours); houses, huts, buildings, furniture or an indoor room; "
         "broken anatomy (extra limbs, merged bodies); "
