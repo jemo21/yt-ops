@@ -921,6 +921,10 @@ def reuse_pictures(scenes, work):
             shutil.copy2(pic, dst)
             for old in work.glob(f"part_{i:03}_*"):  # a different picture: rebuild this scene's clip
                 old.unlink()
+            # a "fix" on this scene now edits the copied picture, not the one it replaced
+            for old in (work / f"scene_{i:03}.before-fix.png", work / f"scene_{i:03}.fix",
+                        work / f"scene_{i:03}_clean.png", work / f"motion_{i:03}.mp4"):
+                old.unlink(missing_ok=True)
             marker.write_text(str(ref))
         (work / f"scene_{i:03}.prompt.txt").write_text(f"{sc['shot']}|redraw={sc.get('redraw', 0)}")
         (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").write_text(
@@ -1007,7 +1011,7 @@ def produce(row, skip_ai=False):
         wanted = f"{director.shot_of(sc)}|redraw={sc.get('redraw', 0)}" + (f"|time={sc['time']}" if sc.get("time") else "")
         if director.must_of(sc):
             wanted += "|must=" + ";".join(director.must_of(sc))
-        changed = ("prompt" in sc or "shot" in sc) and (
+        changed = not sc.get("from") and ("prompt" in sc or "shot" in sc) and (
             note.read_text() != wanted if note.exists() else bool(sc.get("redraw")))
         reviewed = "clip" in sc or skip_ai or (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").exists()
         if part.exists() and not changed and (reviewed or not QA_STATS["enabled"]):
