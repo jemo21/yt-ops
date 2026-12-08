@@ -17,11 +17,47 @@ CURRENT = {"row": "", "channel": ""}  # set by produce() so each cost is tied to
 _lock = threading.Lock()
 
 
+# Built-in copy of prices.json, used if that file is missing (it once was left out of the image,
+# and every call was priced at $0). prices.json, when present, overrides these.
+DEFAULT_PRICES = {
+    "usd_to_inr": 95.0,
+    "gemini-nano-banana-2.1": {"input_per_m": 1.50, "text_out_per_m": 7.50, "image_out_per_m": 30.00,
+                               "per_image_fallback": 0.0336},
+    "gemini-3.1-flash-tts-preview": {"input_per_m": 1.00, "audio_out_per_m": 20.00},
+    "gemini-2.5-flash-preview-tts": {"input_per_m": 0.50, "audio_out_per_m": 10.00},
+    "claude-sonnet-5-5": {"input_per_m": 2.00, "output_per_m": 10.00, "cache_read_per_m": 0.20,
+                          "cache_write_per_m": 2.50, "batch_discount": 0.5},
+    "motion_clip_estimate": 0.40,
+    "elevenlabs_marginal": 0.0,
+}
+FREE_MODELS = ("elevenlabs",)  # paid by monthly plan: $0 per call is correct
+
+
 def prices():
+    out = dict(DEFAULT_PRICES)
     try:
-        return json.loads(PRICES_FILE.read_text())
+        out.update(json.loads(PRICES_FILE.read_text()))
     except Exception:
-        return {}
+        pass
+    return out
+
+
+def price_for(model, table=None):
+    """Price entry for a model id, tolerating 'models/' prefixes and dated suffixes."""
+    table = table or prices()
+    m = (model or "").split("/")[-1].lower()
+    if isinstance(table.get(m), dict):
+        return table[m]
+    keys = [k for k, v in table.items() if isinstance(v, dict)]
+    for k in sorted(keys, key=len, reverse=True):
+        if m.startswith(k) or k.startswith(m):
+            return table[k]
+    for word, k in (("sonnet", "claude-sonnet-5-5"), ("banana", "gemini-nano-banana-2.1"),
+                    ("image", "gemini-nano-banana-2.1"), ("3.1-flash-tts", "gemini-3.1-flash-tts-preview"),
+                    ("tts", "gemini-2.5-flash-preview-tts")):
+        if word in m and k in table:
+            return table[k]
+    return {}
 
 
 def _m(n, rate):
@@ -44,7 +80,7 @@ def record(kind, model, cost_usd, **units):
 
 def gemini(kind, model, reply, fallback_image=False):
     """Gemini image or speech reply -> ledger line from usageMetadata."""
-    p = prices().get(model, {})
+    p = price_for(model)
     um = reply.get("usageMetadata") or {}
     prompt = um.get("promptTokenCount", 0)
     out = um.get("candidatesTokenCount", 0)
@@ -64,7 +100,7 @@ def gemini(kind, model, reply, fallback_image=False):
 
 
 def anthropic(kind, model, usage_block, batch=False):
-    p = prices().get(model, {})
+    p = price_for(model)
     u = usage_block or {}
     cost = (_m(u.get("input_tokens"), p.get("input_per_m")) + _m(u.get("output_tokens"), p.get("output_per_m"))
             + _m(u.get("cache_read_input_tokens"), p.get("cache_read_per_m"))
@@ -72,7 +108,31 @@ def anthropic(kind, model, usage_block, batch=False):
     if batch:
         cost *= p.get("batch_discount", 0.5)
     record(kind, model, cost, input_tokens=u.get("input_tokens", 0), output_tokens=u.get("output_tokens", 0),
-           cache_read=u.get("cache_read_input_tokens", 0), cache_write=u.get("cache_creation_input_tokens", 0))
+           cache_read=u.get("cache_read_input_tokens", 0), cache_write=u.get("cache_creation_input_tokens", 0),
+           batch=bool(batch))
+
+
+def cost_of(ln, table):
+    """Re-price one ledger line from its recorded units with today's price list.
+    Returns (usd, priced). Lines without token units (motion, ElevenLabs) keep their stored cost."""
+    model = ln.get("model", "")
+    if ln["kind"] == "motion" or any(f in model for f in FREE_MODELS):
+        return ln.get("usd", 0.0), True
+    p = price_for(model, table)
+    if not p:
+        return ln.get("usd", 0.0), bool(ln.get("usd"))
+    if ln["kind"] == "image":
+        if not (ln.get("input_tokens") or ln.get("image_tokens") or ln.get("text_tokens")):
+            return p.get("per_image_fallback", 0.0), True
+        return (_m(ln.get("input_tokens"), p.get("input_per_m")) + _m(ln.get("image_tokens"), p.get("image_out_per_m"))
+                + _m(ln.get("text_tokens"), p.get("text_out_per_m"))), True
+    if ln["kind"] == "voice":
+        return _m(ln.get("input_tokens"), p.get("input_per_m")) + _m(ln.get("audio_tokens"), p.get("audio_out_per_m")), True
+    cost = (_m(ln.get("input_tokens"), p.get("input_per_m")) + _m(ln.get("output_tokens"), p.get("output_per_m"))
+            + _m(ln.get("cache_read"), p.get("cache_read_per_m")) + _m(ln.get("cache_write"), p.get("cache_write_per_m")))
+    if ln.get("batch") or (ln["kind"] == "scripts" and "batch" not in ln):
+        cost *= p.get("batch_discount", 0.5)
+    return cost, True
 
 
 def day_summary(date=None):
@@ -87,6 +147,12 @@ def day_summary(date=None):
                 lines.append(json.loads(raw))
             except ValueError:
                 pass
+    table = prices()
+    unpriced = set()
+    for ln in lines:
+        ln["usd"], ok = cost_of(ln, table)
+        if not ok:
+            unpriced.add(ln.get("model", "?"))
     by_kind, by_channel, by_row = {}, {}, {}
     for ln in lines:
         k = by_kind.setdefault(ln["kind"], {"calls": 0, "usd": 0.0})
@@ -97,10 +163,11 @@ def day_summary(date=None):
         if ln.get("row"):
             by_row[ln["row"]] = by_row.get(ln["row"], 0.0) + ln["usd"]
     total = sum(ln["usd"] for ln in lines)
-    rate = prices().get("usd_to_inr", 95.0)
+    rate = table.get("usd_to_inr", 95.0)
     return {"date": date, "calls": len(lines), "total_usd": round(total, 2), "total_inr": round(total * rate),
             "usd_to_inr": rate,
             "by_kind": {k: {"calls": v["calls"], "usd": round(v["usd"], 2)} for k, v in by_kind.items()},
             "by_channel": {k: round(v, 2) for k, v in by_channel.items()},
             "top_videos": dict(sorted(((k, round(v, 2)) for k, v in by_row.items()), key=lambda x: -x[1])[:5]),
+            "unpriced_models": sorted(unpriced),
             "not_included": "fixed monthly costs (server, ElevenLabs plan, subscriptions); motion clips are a per-clip estimate"}

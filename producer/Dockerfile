@@ -10,4 +10,5 @@ COPY fonts/ fonts/
 RUN mkdir -p models && python -c "import urllib.request as u; u.urlretrieve('https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vits.onnx', 'models/depth_anything_v2_vits.onnx')" \
     || echo "depth model not downloaded: parallax camera off"
 COPY *.py ./
+COPY prices.json ./
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
