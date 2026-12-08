@@ -480,7 +480,8 @@ return { json: { id: $json.id, status: 'Review', video_url: $json.result.video_u
 upd("Board: review", [1980, 180])
 w.add("Telegram: approve?", "n8n-nodes-base.telegram", 1.2,
       {"operation": "sendAndWait", "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
-       "message": "={{ '[' + " + REQ + ".tab + '] 🎬 Ready to review: ' + $json.id + '\\n' + $('Mark review').item.json.video_url + '\\nThumbnail: ' + $('Mark review').item.json.thumbnail_url + '\\n\\nWatch it fully. Approve to publish, Decline to redo.' }}",
+       # The title says which video this is; ?v=<job> makes phones fetch this render, not a cached older cut.
+       "message": "={{ '[' + " + REQ + ".tab + '] 🎬 Ready to review\\n' + (" + REQ + ".title || $json.id) + '\\n(' + (" + REQ + ".format || 'video') + ', ' + $json.id + ')' + (" + REQ + ".publish_at ? '\\nGoes live: ' + " + REQ + ".publish_at : '') + '\\n\\nVideo: ' + $('Mark review').item.json.video_url + '?v=' + $('Mark rendering').item.json.job_id + '\\nThumbnail: ' + $('Mark review').item.json.thumbnail_url + '?v=' + $('Mark rendering').item.json.job_id + '\\n\\nWatch it fully. Approve to publish, Decline to redo. You will get a confirmation message.' }}",
        "approvalOptions": {"values": {"approvalType": "double"}},
        "options": {"appendAttribution": False,
                    "limitWaitTime": {"values": {"limitType": "afterTimeInterval", "resumeAmount": 24, "resumeUnit": "hours"}}}},
@@ -494,6 +495,19 @@ return { json: answered ? { id, status: ok ? 'Approved' : 'Redo', notes: ok ? 'a
                         : { id, status: 'Review', notes: 'approval request expired after 24 h; set Scripted to send it again' } };
 """, [2420, 180], each=True)
 upd("Board: decision", [2640, 180])
+# Confirms each decision in its own message, so the owner can see what they already answered.
+code(w, "Confirm text", r"""
+const r = $('Render request').first().json, d = $('Approved or redo').item.json;
+const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const name = '<b>' + esc(r.title || d.id) + '</b>\n(' + esc(d.id) + ')';
+const text = d.status === 'Approved'
+  ? '✅ Approved: ' + name + '\nIt uploads on the next ' + esc(r.tab) + ' run (every 2 hours)' + (r.publish_at ? ' and goes live ' + esc(r.publish_at) : '') + '. Nothing more to press.'
+  : d.status === 'Redo'
+  ? '❌ Declined: ' + name + '\nMarked Redo. Tell Claude what to change.'
+  : '⏰ No answer in 24 hours: ' + name + '\nIt stays in Review. Ask Claude to send it again.';
+return { json: { text: '[' + esc(r.tab) + '] ' + text } };
+""", [2860, 180], each=True)
+telegram(w, "Telegram: confirm", "={{ $json.text }}", [3080, 180])
 w.chain("Render request", "Producer: start render", "Mark rendering", "Board: rendering", "Wait 4 min",
         "Producer: check job", "Keep job id", "Done?")
 w.link("Done?", "Mark review", 0)
@@ -501,7 +515,8 @@ w.link("Done?", "Error?", 1)
 w.link("Error?", "Mark error", 0)
 w.link("Error?", "Wait 4 min", 1)
 w.chain("Mark error", "Board: error", "Error alert")
-w.chain("Mark review", "Board: review", "Telegram: approve?", "Approved or redo", "Board: decision")
+w.chain("Mark review", "Board: review", "Telegram: approve?", "Approved or redo", "Board: decision",
+        "Confirm text", "Telegram: confirm")
 w.dump(KIT / "n8n/ALL_render_approve.json")
 
 
