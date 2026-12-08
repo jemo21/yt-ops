@@ -164,13 +164,14 @@ def gemini_parts(reply):
     return parts, ""
 
 
-def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=(), size=None):
-    """refs: image files the model should copy characters from (keeps the cast on-model)."""
+def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=(), size=None, edit=False):
+    """refs: image files the model should copy characters from (keeps the cast on-model).
+    edit=True: the first ref is a picture to change, and the prompt says how (no cast preface)."""
     check_prompt(prompt)
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     parts = [{"inline_data": {"mime_type": "image/png", "data": base64.b64encode(Path(r).read_bytes()).decode()}}
              for r in refs]
-    if refs:
+    if refs and not edit:
         prompt = ("The attached images are the official character designs. Draw any of these characters "
                   "exactly as they look there (same shape, colours and clothes). " + prompt)
     body = {"contents": [{"parts": parts + [{"text": prompt}]}],
@@ -503,6 +504,48 @@ def draw_scene(sc, style, aspect, img, channel, work, i):
         log(f"scene {i}: reviewer asked for a redraw: {problems}")
         fixes = problems
     (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").write_text(json.dumps(verdict))
+    return verdict
+
+
+def fix_scene(sc, img, work, i, channel, aspect):
+    """A scene with "fix": {"ask": "...", "like": [scene numbers]} keeps its picture and has the
+    image model change only what "ask" says, copying the "like" scenes of the same video.
+    It always edits the picture as it was before the first fix, so repeated tries never drift.
+    Cheaper and safer than a redraw: composition, faces and background stay as approved."""
+    fix = sc["fix"]
+    base = work / f"scene_{i:03}.before-fix.png"
+    if not base.exists():
+        shutil.copy2(img, base)
+    likes = [work / f"scene_{int(n):03}.png" for n in fix.get("like", [])]
+    likes = [l for l in likes if l.exists()]
+    prompt = ("Edit the FIRST attached picture. Keep everything in it exactly as it is: the same framing, "
+              "camera angle, background, lighting, characters, poses, faces and art style. Change only this: "
+              + fix["ask"])
+    if likes:
+        prompt += (" The other attached picture" + ("s show" if len(likes) > 1 else " shows")
+                   + " the same characters with this detail drawn correctly; copy that detail from there,"
+                   " but keep the first picture's scene.")
+    refs = [base] + likes
+    fixes, verdict = [], {"ok": True, "problems": [], "attempts": 0}
+    for attempt in range(3):
+        ask = prompt if not fixes else prompt + " Also fix these problems: " + "; ".join(fixes)
+        gemini_image(ask, aspect, img, refs=refs, edit=True)
+        try:
+            ok, problems = director.review(img, sc, refs=cast_refs(channel, " ".join(director.cast_of(sc)) + " " + director.shot_of(sc)), channel=channel)
+            QA_STATS["checked"] += 1
+        except Exception as e:
+            log(f"scene {i}: review of the fix skipped ({e})")
+            QA_STATS["skipped"] += 1
+            ok, problems = True, []
+        verdict = {"ok": ok, "problems": problems, "attempts": attempt + 1, "fixed": True}
+        if ok:
+            break
+        log(f"scene {i}: fix needs another try: {problems}")
+        fixes = problems
+    (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").write_text(json.dumps(verdict))
+    for old in [work / f"scene_{i:03}_clean.png", work / f"motion_{i:03}.mp4", *work.glob(f"part_{i:03}_*")]:
+        old.unlink(missing_ok=True)
+    log(f"scene {i}: picture fixed ({verdict['attempts']} tries, review {'passed' if verdict['ok'] else 'still unhappy'})")
     return verdict
 
 
@@ -951,6 +994,12 @@ def produce(row, skip_ai=False):
             clip_file = pick_clip(sc, rid, i) if sc["clip"] == "auto" else CLIPS_DIR / sc["clip"]
             if clip_file is None:  # no footage for this scene yet: it becomes a drawn scene
                 sc = {k: v for k, v in sc.items() if k not in ("clip", "keywords", "start")}
+        if sc.get("fix") and "clip" not in sc and (work / f"scene_{i:03}.png").exists():
+            fix_key = hashlib.sha1(json.dumps(sc["fix"], sort_keys=True).encode()).hexdigest()[:10]
+            fix_mark = work / f"scene_{i:03}.fix"
+            if not fix_mark.exists() or fix_mark.read_text() != fix_key:
+                reviews.append(fix_scene(sc, work / f"scene_{i:03}.png", work, i, channel, aspect))
+                fix_mark.write_text(fix_key)
         # new camera style or new timing = new clip; pictures are reused
         part = work / f"part_{i:03}_{CAMERA}_{int(per_scene * 1000)}.mp4"
         note = work / f"scene_{i:03}.prompt.txt"
