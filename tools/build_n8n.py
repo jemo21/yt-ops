@@ -173,7 +173,10 @@ CHANNELS = {
     "TIN": {"channel": "gta", "name": "Things I Noticed", "lang": "en", "caption": "English",
             "youtube": {"id": "OtYbO9YrVOZy3NcQ", "name": "TIN · YouTube (Things I Noticed)"},
             # Minecraft series playlists (6 Dec 2026), filled by format
-            "playlists": {"long": "PLZ_cvOPTkYZI", "short": "PLGiJTpsXMLnc", "sleep": "PLWygUTqEB5UQ"}},
+            "playlists": {"long": "PLZ_cvOPTkYZI", "short": "PLGiJTpsXMLnc", "sleep": "PLWygUTqEB5UQ"},
+            # release calendar (IST, weekday 0 = Sunday): an approved video with no future publish_at
+            # gets the next free slot for its format when it uploads, so nothing is left private by accident
+            "slots": {"short": [[0, 1, 2, 3, 4, 5, 6], "18:00"], "long": [[3, 6], "17:30"], "sleep": [[0], "21:30"]}},
 }
 CODE_OF = {v["channel"]: k for k, v in CHANNELS.items()}
 TWIN_PROMPT = (KIT / "prompts/twin_hi.md").read_text()
@@ -557,8 +560,23 @@ def build_publish(code_):
 
     # ---- publish: upload approved videos to this channel ----
     code(w, "Pick approved rows", r"""
-    const rows = $input.all().map(i => i.json).filter(r => r.status === 'Approved' && !r.youtube_id); // never upload twice
-    return rows.slice(0, 4).map(r => ({ json: r }));
+    const all = $input.all().map(i => i.json);
+    const rows = all.filter(r => r.status === 'Approved' && !r.youtube_id).slice(0, 4); // never upload twice
+    const SLOTS = """ + json.dumps(cfg.get("slots", {})) + r""";
+    const IST = 5.5 * 3600e3, taken = new Set(all.map(r => Date.parse(r.publish_at)).filter(t => t > 0));
+    const nextSlot = fmt => {  // next free calendar slot at least 2 h away (time to process)
+      const s = SLOTS[fmt]; if (!s) return '';
+      const [h, m] = s[1].split(':').map(Number), now = new Date(Date.now() + IST);
+      for (let d = 0; d < 60; d++) {
+        const t = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + d, h, m) - IST;
+        if (!s[0].includes(new Date(t + IST).getUTCDay()) || t < Date.now() + 2 * 3600e3 || taken.has(t)) continue;
+        taken.add(t);
+        return new Date(t + IST).toISOString().slice(0, 19) + '+05:30';
+      }
+      return '';
+    };
+    return rows.map(r => ({ json: Date.parse(r.publish_at) > Date.now() + 30 * 60e3 ? r
+      : { ...r, publish_at: nextSlot(r.format) || r.publish_at } }));
     """, [440, 560])
     http(w, "Download video", [660, 560], "GET", "={{ $json.video_url }}", file_response=True)
     w.add("YouTube: upload", "n8n-nodes-base.youTube", 1,
@@ -620,7 +638,7 @@ def build_publish(code_):
     code(w, "Mark published", r"""
     const r = $('Pick approved rows').item.json;
     return { json: { id: r.id, status: 'Published', youtube_id: $('YouTube: upload').item.json.uploadId,
-      published: new Date().toISOString().slice(0, 16), notes: Date.parse(r.publish_at) > Date.now() + 10 * 60e3 ? 'scheduled for ' + r.publish_at
+      published: new Date().toISOString().slice(0, 16), publish_at: r.publish_at || '', notes: Date.parse(r.publish_at) > Date.now() + 10 * 60e3 ? 'scheduled for ' + r.publish_at
            : $env.PUBLISH_MODE === 'public' ? 'live' : 'uploaded private (schedule it in Studio, or set publish_at)' } };
     """, [2860, 600], each=True)
     sheets_update_tab(w, "Board: published", code_, [3080, 600])
