@@ -100,7 +100,31 @@ def health():
     busy = any(j.get("status") in ("queued", "running")
                or (not j.get("fetched") and now - j.get("finished", 0) < 1800)
                for j in JOBS.values())
-    return {"ok": True, "busy": busy, "features": ["twins", "voice-samples", "review-cache", "hindi-lint", "dub", "dub2", "dub3", "tin-minecraft", "reuse-pictures", "gemini-retry", "loudnorm", "usage-ledger", "dub4", "no-tusks", "one-trunk", "fix-edit", "from-fix"]}  # features: lets n8n/Claude check the deployed code
+    return {"ok": True, "busy": busy, "features": ["twins", "voice-samples", "review-cache", "hindi-lint", "dub", "dub2", "dub3", "tin-minecraft", "reuse-pictures", "gemini-retry", "loudnorm", "usage-ledger", "dub4", "no-tusks", "one-trunk", "fix-edit", "from-fix", "motion-status"]}  # features: lets n8n/Claude check the deployed code
+
+
+@app.get("/motion-status")
+def motion_status(x_token: str = Header(default="")):
+    """Which motion provider is active and, for OpenRouter, whether the key works and has credit.
+    Free: makes no video. Never returns the key."""
+    check(x_token)
+    import requests
+    import produce
+    out = {"provider": produce.motion_provider() or "none", "max_motion_shots": produce.MAX_MOTION_SHOTS,
+           "env_choice": os.environ.get("MOTION_PROVIDER", ""), "keys_set": {
+               "openrouter": bool(produce.OPENROUTER_KEY), "byteplus": bool(produce.ARK_KEY), "fal": bool(produce.FAL_KEY)},
+           "openrouter_model": produce.OPENROUTER_VIDEO_MODEL}
+    if produce.OPENROUTER_KEY:
+        try:
+            h = {"Authorization": f"Bearer {produce.OPENROUTER_KEY}"}
+            k = requests.get("https://openrouter.ai/api/v1/key", headers=h, timeout=20)
+            out["openrouter_key"] = {"http": k.status_code, **({kk: k.json().get("data", {}).get(kk) for kk in
+                                     ("label", "limit", "limit_remaining", "usage", "is_free_tier")} if k.ok else {"error": k.text[:200]})}
+            c = requests.get("https://openrouter.ai/api/v1/credits", headers=h, timeout=20)
+            out["openrouter_credits"] = c.json().get("data") if c.ok else {"http": c.status_code, "error": c.text[:200]}
+        except Exception as e:
+            out["openrouter_error"] = str(e)[:200]
+    return out
 
 
 @app.get("/clips")

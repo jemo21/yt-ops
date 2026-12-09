@@ -990,7 +990,7 @@ def produce(row, skip_ai=False):
     log(f"row {rid}: {len(scenes)} scenes, {total:.1f}s narration, {'scene-locked' if locked else 'even split'}")
     reviews = []
 
-    parts, motion_used = [], 0
+    parts, motion_used, motion_errors = [], 0, []
     for i, sc in enumerate(scenes):
         per_scene = durations[i]
         clip_file = None
@@ -1059,6 +1059,7 @@ def produce(row, skip_ai=False):
                     animated = True
                 except Exception as e:  # a failed motion shot falls back to a still, never fails the video
                     log(f"motion shot {i} fell back to still: {e}")
+                    motion_errors.append(f"scene {i + 1}: {str(e)[:200]}")
                     raw.unlink(missing_ok=True)
             if not animated and sleep:  # long, calm holds: a gentle zoom renders far faster than parallax
                 still_to_clip(pic, per_scene, w, h, part)
@@ -1100,6 +1101,9 @@ def produce(row, skip_ai=False):
         "burned_captions": bool(srt) and burn_captions_for(fmt),
         "duration_sec": round(media_duration(final), 1),
         "motion_shots": motion_used,
+        "motion_wanted": sum(1 for sc in scenes if sc.get("motion")),
+        "motion_provider": motion_provider() or "none",
+        "motion_errors": motion_errors[:5],
         "timing": "scene-locked" if locked else "even split",
         "redrawn_by_reviewer": sum(1 for r in reviews if r["attempts"] > 1),
         "review_flags": [r["problems"] for r in reviews if not r["ok"]][:5],
