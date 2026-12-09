@@ -79,14 +79,16 @@ WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
 
 SIZES = {"long": (1920, 1080, "16:9"), "short": (1080, 1920, "9:16"), "sleep": (1920, 1080, "16:9")}
 
+# The usual look of the pond world. A scene's "world" (a dry summer, a flood) replaces it for that picture.
+KIDS_WORLD = ("The story world is a green Indian village pond with a banyan tree, lotus "
+              "leaves, reeds and mango trees")
 # Matches the official cast portraits in data/files/cast/ (approved 1 Dec 2026).
 KIDS_STYLE = ("Bright, warm 2D picture-book illustration with clean outlines, rich friendly colours, "
               "soft glowing light, rounded shapes, original characters, no text. Everyday objects look "
               "like the real thing (a cut mango shows yellow flesh and one flat seed, never orange "
               "segments) and appear only as many times as the scene says. Full-bleed scene that "
               "fills the whole frame edge to edge: no border, no white frame, no rounded corners, "
-              "not a sticker or card. The story world is a green Indian village pond with a banyan tree, lotus "
-              "leaves, reeds and mango trees, and there are no humans or people anywhere in it. Always outdoors: no houses, huts, buildings, "
+              "not a sticker or card. " + KIDS_WORLD + ", and there are no humans or people anywhere in it. Always outdoors: no houses, huts, buildings, "
               "furniture or rooms. Characters wear nothing except Gullu's red scarf (unless the scene says he has lost it) "
               "and Granny's round glasses. When a scene gives a number of objects, draw exactly that many")
 # TIN (board channel value "gta", kept for old rows): game-history channel, Minecraft first (6 Dec 2026).
@@ -119,6 +121,8 @@ def expand_cast(prompt, sc=None):
     if sc is not None and director.without_scarf(sc) and "Gullu" in prompt:
         prompt = prompt.replace("Gullu", GULLU_NO_SCARF, 1)
     for name, desc in CHARACTERS.items():
+        if name == "the pond" and sc is not None and director.world_of(sc):
+            continue  # the scene's own world says how the pond looks (no lotus leaves in a drought)
         if name in prompt and desc not in prompt:
             prompt = prompt.replace(name, desc, 1)
     return prompt
@@ -530,6 +534,10 @@ QA_STATS = {}
 
 def first_draw(sc, style, channel):
     """(prompt, reference pictures) for a scene's first try. batch_pictures uses the same."""
+    world = director.world_of(sc)
+    if world and KIDS_WORLD in style:
+        style = style.replace(KIDS_WORLD, "The story world is an Indian village pond with a banyan tree. "
+                              "In this picture the world looks like this: " + world)
     base = f"{style}. {expand_cast(director.shot_prompt(sc, channel), sc)}"
     refs = cast_refs(channel, " ".join(director.cast_of(sc)) + " " + director.shot_of(sc))
     return base, refs

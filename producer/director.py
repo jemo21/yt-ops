@@ -42,6 +42,12 @@ def shot_of(sc):
     return sc.get("shot") or sc.get("prompt", "")
 
 
+def world_of(sc):
+    """A scene's own look of the pond world (a dry summer, a flood, winter fog). It replaces the usual
+    green pond for that picture, in the drawing prompt and in the reviewer's check."""
+    return str(sc.get("world") or "").strip()
+
+
 def cast_of(sc):
     names = sc.get("cast")
     if names is None:  # older rows: work out who is named in the shot
@@ -69,6 +75,9 @@ def shot_prompt(sc, channel=""):
     when = str(sc.get("time", "")).strip()
     if when:
         rule += f" Time of day: {when}; the light and the sky must clearly show it."
+    world = world_of(sc)
+    if world:
+        rule += f" Setting in this picture: {world}."
     must = must_of(sc)
     if must:
         rule += " These must be exactly true in the picture: " + "; ".join(must) + "."
@@ -144,7 +153,9 @@ REVIEW_RULES = (
         "green firefly with striped antennae and a glowing tail; Granny Tortoise is an old tortoise with "
         "round gold glasses.\n"
         "The story world is a green Indian village pond with a banyan tree, lotus leaves, reeds and mango trees. "
-        "There are no humans in this world.\n"
+        "There are no humans in this world. When a scene gives its own Setting (a dry summer, a flood, winter), that "
+        "Setting replaces the green pond look for that picture: then fail lush green grass, lotus leaves or a full pond "
+        "if the Setting says they are dried up or gone.\n"
         "First count carefully: how many elephants, fireflies, tortoises, other animals, people, and how many "
         "of each important object (mangoes, glasses, pots), including small ones in trees and the background.\n"
         "Fail the picture only for clear problems a parent or child would notice: a required character "
@@ -205,6 +216,7 @@ def review(image_path, sc, style_note="", refs=(), channel=""):
         f"Characters that must appear: {', '.join(cast) or 'none'}\n"
         f"Other animals allowed: {', '.join(extras) or 'none'}\n"
         f"Time of day: {sc.get('time') or 'not specified'}\n"
+        f"Setting: {world_of(sc) or 'the usual green village pond'}\n"
         f"Must be exactly true (fail the picture if not): {'; '.join(must_of(sc)) or 'nothing extra'}")
     rules = TIN_REVIEW_RULES if channel in TIN_CHANNELS else REVIEW_RULES
     def part(path):
