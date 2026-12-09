@@ -164,7 +164,9 @@ def telegram(wf, name, text, pos):
 CHANNELS = {
     "GAF": {"channel": "kids_en", "name": "Gullu & Friends", "lang": "en", "caption": "English",
             "youtube": {"id": "2rQElvF91W9BSlk9", "name": "GAF · YouTube (Gullu & Friends)"},
-            "playlists": {"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"}},
+            "playlists": {"long": "PLG2aMC7cvXrs", "short": "PLbc1d1AMprEI"},
+            # release calendar (IST, weekday 0 = Sunday): episodes Tue/Fri 19:30, Shorts Mon/Wed/Fri 12:30
+            "slots": {"long": [[2, 5], "19:30"], "short": [[1, 3, 5], "12:30"]}},
     "GAD": {"channel": "kids_hi", "name": "Gullu Aur Dost", "lang": "hi", "caption": "Hindi",
             "youtube": {"id": "Ir02ranGMU1cDuqk", "name": "GAD · YouTube (Gullu Aur Dost)"},
             "playlists": {"long": "PLNKvOC6p0j8g", "short": "PLVWeSsEq6BtI"},
