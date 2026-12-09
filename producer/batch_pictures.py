@@ -91,7 +91,9 @@ def submit(row):
         if not rid or _state_path(rid).exists():
             return {"row": rid, "skipped": "already submitted" if rid else "no id"}
         drafts = first_drafts(row)
-        if not drafts:
+        if not drafts:  # recorded, so 02 Publish knows this row needn't wait for pictures
+            _save_state({"row": rid, "channel": row.get("channel", ""), "keys": {}, "submitted": time.time(),
+                         "state": "NONE", "detail": "nothing to draw in batch"})
             return {"row": rid, "skipped": "nothing to draw"}
         lines = "".join(json.dumps({"key": f"{rid}|{i}", "request": body}) + "\n" for i, body in drafts)
         data = lines.encode()
@@ -117,6 +119,9 @@ def submit(row):
         return {"row": rid, "batch": st["batch"], "pictures": len(drafts)}
     except Exception as e:
         traceback.print_exc()
+        if rid and not _state_path(rid).exists():  # the render draws live; it needn't wait
+            _save_state({"row": rid, "channel": row.get("channel", ""), "keys": {}, "submitted": time.time(),
+                         "state": "ERROR", "detail": str(e)[:300]})
         return {"row": rid, "error": str(e)[:300]}
 
 
@@ -222,7 +227,7 @@ def status(ids=None):
             if ids and st["row"] not in ids:
                 continue
             out[st["row"]] = {k: st.get(k) for k in ("state", "batch", "saved", "failed", "detail")} | {
-                "pictures": len(st.get("keys", {})),
+                "pictures": len(st.get("keys", {})), "submitted_ts": st["submitted"],
                 "submitted": datetime.datetime.fromtimestamp(st["submitted"]).isoformat(timespec="minutes")}
     return out
 

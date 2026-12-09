@@ -550,10 +550,28 @@ def build_publish(code_):
     const done = s => ['Review', 'Approved', 'Published'].includes(s);
     const ready = new Set(src.filter(r => done(r.status)).map(r => r.id));
     const ownDone = new Set(own.filter(r => ['Approved', 'Published'].includes(r.status)).map(r => r.id));
-    // Scripts are written two days ahead; their half-price batch pictures get until tomorrow to come back.
+    // Scripts are written two days ahead and their first pictures go to the half-price Gemini batch.
+    // A row renders as soon as its batch is back (or failed, or had nothing to draw), so the owner has
+    // about two days for approval and fixes. A batch still running after 20 h is not waited for (the
+    // render draws the rest live); a row the producer knows nothing about waits until the next IST day.
     const todayIst = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+    const batchRows = own.filter(r => r.status === 'Scripted' && /batch pictures/.test(String(r.notes || '')));
+    let batch = null;
+    if (batchRows.length) {
+      try {
+        batch = await this.helpers.httpRequest({ method: 'GET', json: true, timeout: 20000,
+          url: 'http://producer:8000/prefetch?ids=' + encodeURIComponent(batchRows.map(r => r.id).join(',')),
+          headers: { 'x-token': $env.PRODUCER_TOKEN } });
+      } catch (e) { batch = null; }  // producer unreachable: fall back to waiting a day
+    }
+    const picturesReady = r => {
+      const st = batch && batch[r.id];
+      if (!st) return String(r.created || '').slice(0, 10) < todayIst;
+      if (['PENDING', 'RUNNING'].includes(st.state)) return Date.now() / 1000 - (st.submitted_ts || 0) > 20 * 3600;
+      return true;
+    };
     const rows = own.filter(r => r.status === 'Scripted').filter(r => {
-      if (/batch pictures/.test(String(r.notes || '')) && String(r.created || '').slice(0, 10) >= todayIst) return false;
+      if (/batch pictures/.test(String(r.notes || '')) && !picturesReady(r)) return false;
       const m = String(r.notes || '').match(/pictures from ([\w\-]+)/);
       if (m) return ready.has(m[1]);
       let sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}
