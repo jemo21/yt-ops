@@ -13,6 +13,8 @@ import re
 
 import requests
 
+import continuity
+
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 QA_MODEL = os.environ.get("QA_MODEL", "claude-sonnet-5-5")
 QA_VERSION = 9  # bump when the review rules change, so every picture is checked again
@@ -144,6 +146,8 @@ def lint(scenes, fmt="long", language="en", channel=""):
         stray = [a for a in animals if a not in listed]
         if stray and "extras" in sc:
             problems.append(f"scene {i}: shot shows {', '.join(stray)} but extras does not list it")
+    if not tin:
+        problems += continuity.lint(scenes)  # only storyboards with an episode bible
     return problems
 
 
@@ -202,8 +206,10 @@ TIN_REVIEW_RULES = (
         'Reply with your counts in one short line, then the verdict as JSON: {"ok": true or false, "problems": ["short fix instruction", ...]}')
 
 
-def review(image_path, sc, style_note="", refs=(), channel=""):
-    """Ask a vision model whether the picture matches the shot. Returns (ok, problems)."""
+def review(image_path, sc, style_note="", refs=(), channel="", continuity_note="", earlier=None):
+    """Ask a vision model whether the picture matches the shot. Returns (ok, problems).
+    continuity_note: the episode bible's words for this scene; earlier: the opening picture of the moment
+    this scene continues, to compare against (storyboards with a bible only)."""
     if not (QA and ANTHROPIC_KEY):
         return True, []
     cast, extras = cast_of(sc), sc.get("extras", [])
@@ -218,6 +224,9 @@ def review(image_path, sc, style_note="", refs=(), channel=""):
         f"Time of day: {sc.get('time') or 'not specified'}\n"
         f"Setting: {world_of(sc) or 'the usual green village pond'}\n"
         f"Must be exactly true (fail the picture if not): {'; '.join(must_of(sc)) or 'nothing extra'}")
+    if continuity_note:
+        scene += ("\nContinuity with the rest of the story (fail the picture if a recurring object or the place "
+                  "clearly differs from this): " + continuity_note)
     rules = TIN_REVIEW_RULES if channel in TIN_CHANNELS else REVIEW_RULES
     def part(path):
         raw = open(path, "rb").read()
@@ -232,6 +241,12 @@ def review(image_path, sc, style_note="", refs=(), channel=""):
                               os.path.splitext(os.path.basename(str(r)))[0], "a cast member") + " (reference only)."}]
     if content:  # cache the portraits too: the same ones come with most scenes of a video
         content[-1]["cache_control"] = {"type": "ephemeral"}
+    if earlier:  # after the cached prefix: it changes from scene to scene
+        content += [part(earlier), {"type": "text", "text": (
+            "Above: the EARLIER picture of this same moment (reference only). Fail the LAST picture if the place, "
+            "camera side, lighting, or any recurring object's size, shape, colour, position or tilt differs from "
+            "the earlier picture, or a character's look differs (scarf, which leg is tied, what they hold), except "
+            "for what the shot and the change say is different.")}]
     raw = open(image_path, "rb").read()
     data = base64.b64encode(raw).decode()
     media = ("image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg" if raw[:3] == b"\xff\xd8\xff"

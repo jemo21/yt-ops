@@ -29,6 +29,7 @@ from pathlib import Path
 
 import requests
 
+import continuity
 import director
 import parallax
 import usage
@@ -172,11 +173,20 @@ def image_request(prompt, aspect, refs=(), size=None, edit=False):
     """The request body for one picture. Shared by live drawing and batch_pictures, so a batch draft is
     made from exactly the request a live draw would send."""
     check_prompt(prompt)
-    parts = [{"inline_data": {"mime_type": "image/png", "data": base64.b64encode(Path(r).read_bytes()).decode()}}
-             for r in refs]
-    if refs and not edit:
-        prompt = ("The attached images are the official character designs. Draw any of these characters "
+    # refs: cast portraits as plain paths; continuity references (a place's plate, the opening picture of
+    # the moment) as (path, label) pairs, each sent after its label. Rows without them send exactly what they did.
+    def inline(path, mime="image/png"):
+        return {"inline_data": {"mime_type": mime, "data": base64.b64encode(Path(path).read_bytes()).decode()}}
+    portraits = [r for r in refs if not isinstance(r, tuple)]
+    labelled = [r for r in refs if isinstance(r, tuple)]
+    parts = [inline(r) for r in portraits]
+    if portraits and not edit:
+        prompt = ("The " + ("first attached images" if labelled else "attached images") + " are the official "
+                  "character designs. Draw any of these characters "
                   "exactly as they look there (same shape, colours and clothes). " + prompt)
+    for path, label in labelled:
+        parts += [{"text": label}, inline(path, "image/jpeg" if str(path).lower().endswith((".jpg", ".jpeg"))
+                                          else "image/png")]
     return {"contents": [{"parts": parts + [{"text": prompt}]}],
             "generationConfig": {"responseModalities": ["IMAGE"],
                                  "imageConfig": {"aspectRatio": aspect, **({"imageSize": size} if size else {})}}}
@@ -532,15 +542,74 @@ def narrate_scenes(scenes, lang, work, channel="", sleep=False, fmt="long"):
 QA_STATS = {}
 
 
-def first_draw(sc, style, channel):
-    """(prompt, reference pictures) for a scene's first try. batch_pictures uses the same."""
-    world = director.world_of(sc)
+def first_draw(sc, style, channel, scenes=None, i=None, work=None, picture=None):
+    """(prompt, reference pictures) for a scene's first try. batch_pictures uses the same.
+    With the whole storyboard (scenes, i), a storyboard that has an episode bible also gets its
+    continuity text and reference pictures (continuity.py); picture(j) finds scene j's picture."""
+    base_style, style = style, world_style(style, director.world_of(sc))
+    base = f"{style}. {expand_cast(director.shot_prompt(sc, channel), sc)}"
+    refs = cast_refs(channel, " ".join(director.cast_of(sc)) + " " + director.shot_of(sc))
+    if scenes is not None and i is not None and continuity.bible_of(scenes):
+        extra = continuity.text(scenes, i)
+        if extra:
+            base += " " + extra
+        if work is not None:
+            refs = refs + continuity.scene_refs(scenes, i, work, plate_style(base_style, scenes),
+                                                picture or (lambda j: None))
+    return base, refs
+
+
+def world_style(style, world):
+    """The kids style with the usual green pond replaced by a scene's own world (a drought, a flood)."""
     if world and KIDS_WORLD in style:
         style = style.replace(KIDS_WORLD, "The story world is an Indian village pond with a banyan tree. "
                               "In this picture the world looks like this: " + world)
-    base = f"{style}. {expand_cast(director.shot_prompt(sc, channel), sc)}"
+    return style
+
+
+def plate_style(style, scenes):
+    """The style the place plates are drawn in: the bible's world for the whole episode."""
+    return world_style(style, str(continuity.bible_of(scenes).get("world") or "").strip())
+
+
+def scene_picture(work):
+    """picture(j) for first_draw at render time: the scene's finished picture."""
+    return lambda j: work / f"scene_{j:03}.png"
+
+
+def review_scene(img, sc, channel, scenes=None, i=None, work=None):
+    """The director's review, with the bible text and the moment's opening picture when there are any."""
     refs = cast_refs(channel, " ".join(director.cast_of(sc)) + " " + director.shot_of(sc))
-    return base, refs
+    note, earlier = "", None
+    if scenes is not None and i is not None and continuity.bible_of(scenes):
+        note = continuity.text(scenes, i)
+        a = continuity.anchor_of(scenes, i)
+        if a is not None and work is not None and (work / f"scene_{a:03}.png").exists():
+            earlier = continuity.ref_copy(work / f"scene_{a:03}.png", work)
+    return director.review(img, sc, refs=refs, channel=channel, continuity_note=note, earlier=earlier)
+
+
+def ensure_plates(scenes, style, aspect, work, channel):
+    """Draw (and review) the reference picture of each place the bible names, once per episode."""
+    for place, (prompt, name) in continuity.plate_specs(scenes, plate_style(style, scenes)).items():
+        dest = work / name
+        if dest.exists():
+            continue
+        fixes = []
+        for attempt in range(3):
+            ask = prompt if not fixes else prompt + " Fix these problems from the last try: " + "; ".join(fixes)
+            tmp = work / (name + ".tmp.png")
+            gemini_image(ask, aspect, tmp)
+            try:
+                ok, fixes = director.review(tmp, continuity.plate_scene(prompt, scenes), channel=channel)
+            except Exception as e:
+                log(f"plate {place}: review skipped ({e})")
+                ok = True
+            if ok or attempt == 2:
+                tmp.replace(dest)
+                log(f"plate {place}: drawn ({attempt + 1} tries{'' if ok else ', review still unhappy'})")
+                break
+            log(f"plate {place}: redraw: {fixes}")
 
 
 def use_batch_draft(prompt, aspect, refs, img, work, i):
@@ -560,16 +629,19 @@ def use_batch_draft(prompt, aspect, refs, img, work, i):
     return same
 
 
-def draw_scene(sc, style, aspect, img, channel, work, i):
+def draw_scene(sc, style, aspect, img, channel, work, i, scenes=None):
     """Draw one picture, then let the director's reviewer check it; redraw up to twice if it fails."""
-    base, refs = first_draw(sc, style, channel)
+    base, refs = first_draw(sc, style, channel, scenes, i, work, scene_picture(work))
     fixes, verdict = [], {"ok": True, "problems": [], "attempts": 0}
     for attempt in range(3):
         prompt = base if not fixes else base + " Fix these problems from the last try: " + "; ".join(fixes)
         if not (attempt == 0 and use_batch_draft(prompt, aspect, refs, img, work, i)):
             gemini_image(prompt, aspect, img, refs=refs)
         try:
-            ok, problems = director.review(img, sc, refs=refs, channel=channel)
+            if scenes is not None and continuity.bible_of(scenes):
+                ok, problems = review_scene(img, sc, channel, scenes, i, work)
+            else:
+                ok, problems = director.review(img, sc, refs=refs, channel=channel)
             QA_STATS["checked"] += 1
         except Exception as e:  # the reviewer being down must never stop a render
             log(f"scene {i}: review skipped ({e})")
@@ -1055,6 +1127,7 @@ def produce(row, skip_ai=False):
         copy_pictures(twin.group(1), work, len(scenes))
 
     reuse_pictures(scenes, work)
+    scenes = continuity.prepare(scenes)  # the bible's world on every scene that gives none
     problems = director.lint(scenes, fmt, language=lang, channel=channel)
     if problems:
         raise ValueError("script check failed: " + "; ".join(problems[:6]))
@@ -1073,6 +1146,12 @@ def produce(row, skip_ai=False):
     total = sum(durations)
     log(f"row {rid}: {len(scenes)} scenes, {total:.1f}s narration, {'scene-locked' if locked else 'even split'}")
     reviews = []
+    bible = bool(continuity.bible_of(scenes))
+    for w in continuity.warnings(row["scene_prompts"] if isinstance(row["scene_prompts"], list)
+                                 else json.loads(row["scene_prompts"]))[:10]:
+        log(f"continuity: {w}")
+    if bible and not skip_ai:
+        ensure_plates(scenes, style, aspect, work, channel)
 
     parts, motion_used, motion_errors = [], 0, []
     for i, sc in enumerate(scenes):
@@ -1095,6 +1174,8 @@ def produce(row, skip_ai=False):
         wanted = f"{director.shot_of(sc)}|redraw={sc.get('redraw', 0)}" + (f"|time={sc['time']}" if sc.get("time") else "")
         if director.must_of(sc):
             wanted += "|must=" + ";".join(director.must_of(sc))
+        if bible and continuity.key(scenes, i):  # a bible edit redraws the scenes it touches
+            wanted += "|bible=" + continuity.key(scenes, i)
         changed = not sc.get("from") and ("prompt" in sc or "shot" in sc) and (
             note.read_text() != wanted if note.exists() else bool(sc.get("redraw")))
         reviewed = "clip" in sc or skip_ai or (work / f"scene_{i:03}.qa-{director.QA_VERSION}.json").exists()
@@ -1114,7 +1195,10 @@ def produce(row, skip_ai=False):
             if img.exists() and not review_file.exists() and not skip_ai:
                 # a picture drawn before the reviewer existed gets checked once too
                 try:
-                    ok, problems = director.review(img, sc, refs=cast_refs(row.get("channel", ""), " ".join(director.cast_of(sc)) + " " + director.shot_of(sc)), channel=channel)
+                    if bible:
+                        ok, problems = review_scene(img, sc, channel, scenes, i, work)
+                    else:
+                        ok, problems = director.review(img, sc, refs=cast_refs(row.get("channel", ""), " ".join(director.cast_of(sc)) + " " + director.shot_of(sc)), channel=channel)
                     review_file.write_text(json.dumps({"ok": ok, "problems": problems, "attempts": 0}))
                     QA_STATS["checked"] += 1
                 except Exception as e:  # not cached: it is checked again next render
@@ -1128,7 +1212,8 @@ def produce(row, skip_ai=False):
                     for old in (img, work / f"scene_{i:03}_clean.png", work / f"motion_{i:03}.mp4"):
                         old.unlink(missing_ok=True)
             if not img.exists():
-                reviews.append(draw_scene(sc, style, aspect, img, row.get("channel", ""), work, i))
+                reviews.append(draw_scene(sc, style, aspect, img, row.get("channel", ""), work, i,
+                                          scenes if bible else None))
             if not note.exists() or note.read_text() != wanted:
                 note.write_text(wanted)
             pic, trim = clean_picture(img, work, i)
