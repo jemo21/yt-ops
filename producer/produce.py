@@ -347,13 +347,12 @@ def tts(text, language, dest, previous_text="", next_text="", channel="", sleep=
     return dest
 
 
-# Google retires the two preview models from 18 Dec 2026 (earliest date). Until the owner approves the new
-# voice, Gemini 3.8 is only the last fallback; to switch, put "gemini-3.8-flash-tts" first in this list.
-GEMINI_TTS_MODELS = [m.strip() for m in os.environ.get(
-    "GEMINI_TTS_MODELS",
-    "gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts,gemini-3.8-flash-tts").split(",") if m.strip()]
-if "gemini-3.8-flash-tts" not in GEMINI_TTS_MODELS:  # an older .env list must not drop the replacement
-    GEMINI_TTS_MODELS.append("gemini-3.8-flash-tts")
+# Owner, 9 Dec 2026: Gemini 3.8 Flash TTS is the only speech model (the preview models retire from 18 Dec).
+# No fallback to the old models, so a video never mixes two voices; a failed line fails the render, which
+# resumes from the finished lines on the next run.
+RETIRED_TTS = {"gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"}
+GEMINI_TTS_MODELS = [m.strip() for m in os.environ.get("GEMINI_TTS_MODELS", "gemini-3.8-flash-tts").split(",")
+                     if m.strip() and m.strip() not in RETIRED_TTS] or ["gemini-3.8-flash-tts"]
 GEMINI_TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Sulafat")  # warm, gentle storyteller
 GEMINI_TTS_TIER = os.environ.get("GEMINI_TTS_TIER", "flex").strip().lower()  # 3.8 only: flex = half price
 FLEX_TIMEOUT = 120      # seconds to wait for a half-price reply before paying the standard price
@@ -477,7 +476,8 @@ def narrate_scenes(scenes, lang, work, channel="", sleep=False, fmt="long"):
     for i, say in enumerate(says):
         prev, nxt = " ".join(says[max(0, i - 2):i]), " ".join(says[i + 1:i + 3])
         gem = voice_for(channel, sleep, fmt)
-        speaker = f"gemini:{gem[0]}:{hashlib.sha1(gem[1].encode()).hexdigest()[:6]}" if gem else ELEVEN_VOICE
+        speaker = (f"gemini:{GEMINI_TTS_MODELS[0]}:{gem[0]}:{hashlib.sha1(gem[1].encode()).hexdigest()[:6]}"
+                   if gem else ELEVEN_VOICE)  # model in the key: a new voice model re-records every line
         key = hashlib.sha1(f"{say}|{prev}|{nxt}|{lang}|{speaker}".encode()).hexdigest()[:10]
         mp3 = vdir / f"line_{i:03}_{key}.mp3"
         if not mp3.exists():

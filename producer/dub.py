@@ -134,7 +134,7 @@ def make_dub(row):
         line, original_line = sc["say"].strip(), sc["say"].strip()
         best = None  # (tempo, line, key, clip): the attempt that fits best so far
         for attempt in range(len(AIM) + 1):
-            key = hashlib.sha1(f"{line}|{fmt}|{pr.GEMINI_TTS_VOICE}".encode()).hexdigest()[:10]
+            key = hashlib.sha1(f"{line}|{fmt}|{pr.GEMINI_TTS_VOICE}|{pr.GEMINI_TTS_MODELS[0]}".encode()).hexdigest()[:10]
             clip, speech = speak(line, fmt, work / f"line_{i:03}_{key}.mp3")
             tempo = speech / room if room > 0 else 9
             if best is None or tempo < best[0]:
