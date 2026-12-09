@@ -5,14 +5,10 @@ Engines:
             Model files (~340 MB) are fetched from GitHub on first use into OUT_DIR/models/.
   gemini  - Gemini speech model on the same key as the pictures (a few rupees a month).
 """
-import base64
 import re
 import subprocess
-import time
 import urllib.request
 from pathlib import Path
-
-import requests
 
 import produce as pr
 
@@ -48,39 +44,9 @@ def kokoro_tts(text, voice, dest, speed=1.0):
     return dest
 
 
-def gemini_tts(text, voice, dest, style):
-    body = {"contents": [{"parts": [{"text": f"{style}\nSay exactly these words and nothing else:\n{text}"}]}],
-            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
-                "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
-    last = None
-    for model in pr.GEMINI_TTS_MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        for attempt in range(3):
-            r = requests.post(url, headers={"x-goog-api-key": pr.GEMINI_KEY}, json=body, timeout=300)
-            if r.status_code in (429, 500, 503):
-                last = f"{model}: HTTP {r.status_code}"
-                time.sleep(5 * (attempt + 1))
-                continue
-            if r.status_code in (400, 404):
-                last = f"{model}: HTTP {r.status_code}"
-                break
-            r.raise_for_status()
-            parts = r.json()["candidates"][0]["content"]["parts"]
-            audio = next((p["inlineData"]["data"] for p in parts if "inlineData" in p), None)
-            if not audio:
-                last = f"{model}: no audio"
-                continue
-            pcm = dest.with_suffix(".pcm")
-            pcm.write_bytes(base64.b64decode(audio))
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1",
-                            "-i", str(pcm), "-b:a", "128k", str(dest)], check=True)
-            pcm.unlink(missing_ok=True)
-            return dest
-    raise RuntimeError(f"Gemini speech failed ({last})")
-
-
 def make_samples(text, voices, label="sample"):
-    """voices: [{"engine": "kokoro"|"gemini", "voice": "...", "style": "...", "speed": 1.0}]"""
+    """voices: [{"engine": "kokoro"|"gemini", "voice": "...", "style": "...", "speed": 1.0,
+    "model": "gemini-3.8-flash-tts" (gemini only; default = the live list)}]"""
     out_dir = pr.OUT_DIR / "voice-samples"
     out_dir.mkdir(parents=True, exist_ok=True)
     results = []
@@ -91,7 +57,8 @@ def make_samples(text, voices, label="sample"):
             if v["engine"] == "kokoro":
                 kokoro_tts(text, v["voice"], dest, v.get("speed", 1.0))
             elif v["engine"] == "gemini":
-                gemini_tts(text, v["voice"], dest, v.get("style", "Read this aloud clearly and naturally."))
+                pr.tts_gemini(text, "", dest, style=v.get("style", "Read this aloud clearly and naturally."),
+                              voice=v["voice"], models=[v["model"]] if v.get("model") else None)
             else:
                 raise ValueError("unknown engine")
             results.append({**v, "url": f"{pr.PUBLIC_BASE_URL}/files/voice-samples/{name}",

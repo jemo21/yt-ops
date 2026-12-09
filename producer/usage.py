@@ -25,6 +25,8 @@ DEFAULT_PRICES = {
                                "per_image_fallback": 0.0336},
     "gemini-3.1-flash-tts-preview": {"input_per_m": 1.00, "audio_out_per_m": 20.00},
     "gemini-2.5-flash-preview-tts": {"input_per_m": 0.50, "audio_out_per_m": 10.00},
+    "gemini-3.8-flash-tts": {"input_per_m": 0.50, "audio_out_per_m": 9.00, "flex_discount": 0.5,
+                             "from_date": {"2027-01-01": {"input_per_m": 1.00, "audio_out_per_m": 18.00}}},
     "claude-sonnet-5-5": {"input_per_m": 2.00, "output_per_m": 10.00, "cache_read_per_m": 0.20,
                           "cache_write_per_m": 2.50, "batch_discount": 0.5},
     "motion_clip_estimate": 0.40,
@@ -60,6 +62,21 @@ def price_for(model, table=None):
     return {}
 
 
+def on_date(p, date):
+    """Price entry as it stands on an ISO date ("from_date" holds announced price changes)."""
+    out = dict(p)
+    for start, change in sorted((p.get("from_date") or {}).items()):
+        if date >= start:
+            out.update(change)
+    return out
+
+
+def voice_cost(p, date, input_tokens, audio_tokens, tier="standard"):
+    p = on_date(p, date)
+    cost = _m(input_tokens, p.get("input_per_m")) + _m(audio_tokens, p.get("audio_out_per_m"))
+    return cost * p.get("flex_discount", 1) if tier == "flex" else cost
+
+
 def _m(n, rate):
     return (n or 0) / 1_000_000 * (rate or 0)
 
@@ -78,7 +95,7 @@ def record(kind, model, cost_usd, **units):
         print(f"[producer] usage ledger: {e}", flush=True)
 
 
-def gemini(kind, model, reply, fallback_image=False):
+def gemini(kind, model, reply, fallback_image=False, tier="standard"):
     """Gemini image or speech reply -> ledger line from usageMetadata."""
     p = price_for(model)
     um = reply.get("usageMetadata") or {}
@@ -95,8 +112,9 @@ def gemini(kind, model, reply, fallback_image=False):
             cost = p.get("per_image_fallback", 0)
         record("image", model, cost, input_tokens=prompt, image_tokens=image_tokens, text_tokens=text_tokens)
     else:
-        cost = _m(prompt, p.get("input_per_m")) + _m(out, p.get("audio_out_per_m"))
-        record("voice", model, cost, input_tokens=prompt, audio_tokens=out, audio_seconds=round(out / 25, 1))
+        today = f"{datetime.datetime.now(IST):%Y-%m-%d}"
+        record("voice", model, voice_cost(p, today, prompt, out, tier), input_tokens=prompt, audio_tokens=out,
+               audio_seconds=round(out / 25, 1), tier=tier)
 
 
 def anthropic(kind, model, usage_block, batch=False):
@@ -127,7 +145,8 @@ def cost_of(ln, table):
         return (_m(ln.get("input_tokens"), p.get("input_per_m")) + _m(ln.get("image_tokens"), p.get("image_out_per_m"))
                 + _m(ln.get("text_tokens"), p.get("text_out_per_m"))), True
     if ln["kind"] == "voice":
-        return _m(ln.get("input_tokens"), p.get("input_per_m")) + _m(ln.get("audio_tokens"), p.get("audio_out_per_m")), True
+        return voice_cost(p, str(ln.get("ts", ""))[:10], ln.get("input_tokens"), ln.get("audio_tokens"),
+                          ln.get("tier", "standard")), True
     cost = (_m(ln.get("input_tokens"), p.get("input_per_m")) + _m(ln.get("output_tokens"), p.get("output_per_m"))
             + _m(ln.get("cache_read"), p.get("cache_read_per_m")) + _m(ln.get("cache_write"), p.get("cache_write_per_m")))
     if ln.get("batch") or (ln["kind"] == "scripts" and "batch" not in ln):

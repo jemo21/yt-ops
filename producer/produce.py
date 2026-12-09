@@ -347,27 +347,72 @@ def tts(text, language, dest, previous_text="", next_text="", channel="", sleep=
     return dest
 
 
+# Google retires the two preview models from 18 Dec 2026 (earliest date). Until the owner approves the new
+# voice, Gemini 3.8 is only the last fallback; to switch, put "gemini-3.8-flash-tts" first in this list.
 GEMINI_TTS_MODELS = [m.strip() for m in os.environ.get(
-    "GEMINI_TTS_MODELS", "gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts").split(",") if m.strip()]
+    "GEMINI_TTS_MODELS",
+    "gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts,gemini-3.8-flash-tts").split(",") if m.strip()]
+if "gemini-3.8-flash-tts" not in GEMINI_TTS_MODELS:  # an older .env list must not drop the replacement
+    GEMINI_TTS_MODELS.append("gemini-3.8-flash-tts")
 GEMINI_TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Sulafat")  # warm, gentle storyteller
+GEMINI_TTS_TIER = os.environ.get("GEMINI_TTS_TIER", "flex").strip().lower()  # 3.8 only: flex = half price
+FLEX_TIMEOUT = 120      # seconds to wait for a half-price reply before paying the standard price
+FLEX_PAUSE = 600        # after Flex was busy or slow, use the standard tier this long
+_flex_off_until = 0.0
 LANG_NAMES = {"hi": "simple, warm Hindi (Hindustani)", "ur": "simple, warm Urdu (Hindustani)"}
 
 
-def tts_gemini(text, language, dest, previous_text="", style=None, voice=None):
-    """Hindi/Urdu narration with Gemini's speech model, on the same Gemini key as the pictures.
-    It returns raw 24 kHz 16-bit mono PCM, which is turned into mp3 here."""
-    style = (style or (f"Read this aloud in {LANG_NAMES.get(language, language)} like a loving grandmother telling a "
-             "bedtime story to a small child: calm, slow, soft and warm, with gentle expression.")) + \
-        " Say exactly these words and nothing else:\n"
-    body = {"contents": [{"parts": [{"text": style + text}]}],
+def speech_body(model, text, style, voice):
+    """Request for one spoken line. Gemini 3.8 takes the reading style beside the text; the preview
+    models take it as an instruction in front of the text."""
+    if model.startswith("gemini-3.8"):
+        return {"contents": [{"role": "user", "parts": [{
+                    "text": text, "speech_metadata": {"style": re.sub(r"^Read this aloud\s+", "", style.strip())}}]}],
+                "generationConfig": {"responseModalities": ["AUDIO"],
+                                     "speechConfig": {"voiceConfig": {"voice": voice}}}}
+    return {"contents": [{"parts": [{"text": f"{style.strip()} Say exactly these words and nothing else:\n{text}"}]}],
             "generationConfig": {"responseModalities": ["AUDIO"],
-                                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {
-                                     "voiceName": voice or GEMINI_TTS_VOICE}}}}}
+                                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+
+
+def speech_post(model, body):
+    """One speech request -> (reply, tier). Gemini 3.8 tries half-price Flex first, then standard."""
+    global _flex_off_until
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    headers = {"x-goog-api-key": GEMINI_KEY}
+    if model.startswith("gemini-3.8") and GEMINI_TTS_TIER == "flex" and time.time() >= _flex_off_until:
+        try:
+            r = requests.post(url, headers=headers, json={**body, "service_tier": "flex"}, timeout=FLEX_TIMEOUT)
+            if r.ok or r.status_code == 402:
+                return r, "flex"
+            why = f"HTTP {r.status_code}"
+        except requests.exceptions.RequestException as e:
+            why = type(e).__name__
+        _flex_off_until = time.time() + FLEX_PAUSE
+        log(f"Gemini speech: Flex not available ({why}), using the standard tier")
+    return requests.post(url, headers=headers, json=body, timeout=300), "standard"
+
+
+def save_speech(audio, dest):
+    """Gemini audio bytes -> mp3. 3.8 sends WAV; the preview models send raw 24 kHz 16-bit mono PCM."""
+    wav = audio[:4] == b"RIFF"
+    raw = dest.with_suffix(".src.wav" if wav else ".pcm")
+    raw.write_bytes(audio)
+    run(["ffmpeg", "-y", *([] if wav else ["-f", "s16le", "-ar", "24000", "-ac", "1"]), "-i", str(raw),
+         "-ac", "1", "-b:a", "128k", str(dest)])
+    raw.unlink(missing_ok=True)
+    return dest
+
+
+def tts_gemini(text, language, dest, previous_text="", style=None, voice=None, models=None):
+    """Narration with Gemini's speech models, on the same Gemini key as the pictures."""
+    style = style or (f"Read this aloud in {LANG_NAMES.get(language, language)} like a loving grandmother telling a "
+                      "bedtime story to a small child: calm, slow, soft and warm, with gentle expression.")
     last = None
-    for model in GEMINI_TTS_MODELS:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    for model in models or GEMINI_TTS_MODELS:
+        body = speech_body(model, text, style, voice or GEMINI_TTS_VOICE)
         for attempt in range(3):
-            r = requests.post(url, headers={"x-goog-api-key": GEMINI_KEY}, json=body, timeout=300)
+            r, tier = speech_post(model, body)
             if r.status_code == 402:
                 raise RuntimeError("Gemini billing: 402 Payment Required (top up or fix billing in Google AI Studio)")
             if r.status_code in (429, 500, 503):
@@ -380,19 +425,14 @@ def tts_gemini(text, language, dest, previous_text="", style=None, voice=None):
             r.raise_for_status()
             reply = r.json()
             parts, why = gemini_parts(reply)
-            usage.gemini("voice", model, reply)
+            usage.gemini("voice", model, reply, tier=tier)
             audio = next((p["inlineData"]["data"] for p in parts or [] if "inlineData" in p), None)
             if not audio:
                 last = f"{model}: {why or 'no audio in reply'}"
                 log(f"Gemini speech: {last}, retrying")
                 time.sleep(3)
                 continue
-            pcm = dest.with_suffix(".pcm")
-            pcm.write_bytes(base64.b64decode(audio))
-            run(["ffmpeg", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", str(pcm),
-                 "-b:a", "128k", str(dest)])
-            pcm.unlink(missing_ok=True)
-            return dest
+            return save_speech(base64.b64decode(audio), dest)
     raise RuntimeError(f"Gemini speech failed ({last})")
 
 

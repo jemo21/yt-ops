@@ -4,6 +4,8 @@
   "gemini-nano-banana-2.1": {"input_per_m": 1.50, "text_out_per_m": 7.50, "image_out_per_m": 30.00, "per_image_fallback": 0.0336},
   "gemini-3.1-flash-tts-preview": {"input_per_m": 1.00, "audio_out_per_m": 20.00},
   "gemini-2.5-flash-preview-tts": {"input_per_m": 0.50, "audio_out_per_m": 10.00},
+  "gemini-3.8-flash-tts": {"input_per_m": 0.50, "audio_out_per_m": 9.00, "flex_discount": 0.5,
+                           "from_date": {"2027-01-01": {"input_per_m": 1.00, "audio_out_per_m": 18.00}}},
   "claude-sonnet-5-5": {"input_per_m": 2.00, "output_per_m": 10.00, "cache_read_per_m": 0.20, "cache_write_per_m": 2.50, "batch_discount": 0.5},
   "motion_clip_estimate": 0.40,
   "elevenlabs_marginal": 0.0
