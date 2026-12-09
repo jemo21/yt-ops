@@ -9,6 +9,10 @@ At render time draw_scene uses a saved draft only if its hash matches the reques
 an edited scene is drawn fresh. The reviewer checks the draft exactly like a normally drawn picture,
 and every redraw is made the normal way. If a batch is not ready in time, the render draws live and the
 batch is cancelled. Pictures are therefore the same as before; only the first draft is cheaper.
+
+Storyboards with an episode bible (continuity.py) go in two waves: first the place plates are drawn live,
+then every scene that opens a moment goes in wave 1 with its plate attached. When wave 1 is back, the scenes
+that continue a moment go in wave 2 with that moment's opening picture attached. Both waves are half price.
 """
 import base64
 import datetime
@@ -20,6 +24,7 @@ import traceback
 
 import requests
 
+import continuity
 import director
 import produce as pr
 import usage
@@ -44,9 +49,10 @@ def _scenes(row):
     return json.loads(sc) if isinstance(sc, str) else (sc or [])
 
 
-def first_drafts(row):
+def first_drafts(row, wave=1):
     """[(scene index, request body)] for the scenes a render of this row would draw. Mirrors produce():
-    clips, reused pictures, fixes, twins, dubs and compilations are left to the normal render."""
+    clips, reused pictures, fixes, twins, dubs and compilations are left to the normal render.
+    wave 2: scenes that continue a moment whose opening picture came back in wave 1."""
     notes = str(row.get("notes", "")).lower()
     if any(w in notes for w in ("dub of ", "pictures from ", "keep pictures")):
         return []
@@ -59,13 +65,31 @@ def first_drafts(row):
     style = row.get("style") or pr.STYLES.get(channel, "")
     aspect = pr.SIZES[fmt][2]
     work = pr.OUT_DIR / "work" / str(row["id"])
+    scenes = continuity.prepare(scenes)
+    bible = bool(continuity.bible_of(scenes))
+    if bible and wave == 1:
+        work.mkdir(parents=True, exist_ok=True)
+        try:  # drawn live, once: every scene in that place carries it as a reference
+            pr.ensure_plates(scenes, style, aspect, work, channel)
+        except Exception as e:
+            pr.log(f"batch pictures: {row['id']}: plates failed ({e}); scenes go without them")
+
+    def picture(j):  # wave 2 uses wave 1's drafts; at render they are the scene pictures, byte for byte
+        done = work / f"scene_{j:03}.png"
+        return done if done.exists() else work / f"scene_{j:03}.batch.png"
     out = []
     for i, sc in enumerate(scenes):
         if not isinstance(sc, dict) or "clip" in sc or sc.get("from") or sc.get("fix"):
             continue
         if (work / f"scene_{i:03}.png").exists():
             continue
-        prompt, refs = pr.first_draw(sc, style, channel)
+        a = continuity.anchor_of(scenes, i) if bible else None
+        waits = a is not None and not (work / f"scene_{a:03}.png").exists()
+        if waits != (wave == 2):
+            continue
+        if wave == 2 and not picture(a).exists():
+            continue  # its opening picture did not come back: the render draws both live
+        prompt, refs = pr.first_draw(sc, style, channel, scenes, i, work, picture)
         try:
             out.append((i, pr.image_request(prompt, aspect, refs)))
         except ValueError:  # a blocked word: the render reports it
@@ -95,25 +119,10 @@ def submit(row):
             _save_state({"row": rid, "channel": row.get("channel", ""), "keys": {}, "submitted": time.time(),
                          "state": "NONE", "detail": "nothing to draw in batch"})
             return {"row": rid, "skipped": "nothing to draw"}
-        lines = "".join(json.dumps({"key": f"{rid}|{i}", "request": body}) + "\n" for i, body in drafts)
-        data = lines.encode()
-        start = requests.post(f"{API}/upload/v1beta/files", timeout=60, json={"file": {"display_name": f"{rid}.jsonl"}},
-                              headers={**_headers(), "X-Goog-Upload-Protocol": "resumable",
-                                       "X-Goog-Upload-Command": "start",
-                                       "X-Goog-Upload-Header-Content-Length": str(len(data)),
-                                       "X-Goog-Upload-Header-Content-Type": "application/jsonl"})
-        start.raise_for_status()
-        up = requests.post(start.headers["x-goog-upload-url"], data=data, timeout=600,
-                           headers={"Content-Length": str(len(data)), "X-Goog-Upload-Offset": "0",
-                                    "X-Goog-Upload-Command": "upload, finalize"})
-        up.raise_for_status()
-        file_name = up.json()["file"]["name"]
-        r = requests.post(f"{API}/v1beta/models/{pr.IMAGE_MODEL}:batchGenerateContent", headers=_headers(), timeout=60,
-                          json={"batch": {"display_name": f"pictures {rid}", "input_config": {"file_name": file_name}}})
-        r.raise_for_status()
-        st = {"row": rid, "channel": row.get("channel", ""), "batch": r.json()["name"], "input_file": file_name,
-              "keys": {str(i): request_key(body) for i, body in drafts}, "submitted": time.time(),
-              "state": "PENDING"}
+        st = {"row": rid, "channel": row.get("channel", ""), **_start(rid, drafts), "submitted": time.time(),
+              "state": "PENDING", "wave": 1}
+        if continuity.bible_of(_scenes(row)):
+            st["row_data"] = row  # wave 2 is worked out from it when wave 1 is back
         _save_state(st)
         pr.log(f"batch pictures: {rid}: {len(drafts)} first drafts sent ({st['batch']})")
         return {"row": rid, "batch": st["batch"], "pictures": len(drafts)}
@@ -123,6 +132,29 @@ def submit(row):
             _save_state({"row": rid, "channel": row.get("channel", ""), "keys": {}, "submitted": time.time(),
                          "state": "ERROR", "detail": str(e)[:300]})
         return {"row": rid, "error": str(e)[:300]}
+
+
+def _start(rid, drafts, wave=1):
+    """Upload the requests as one JSONL file and start a batch job. Returns batch, input_file and keys."""
+    lines = "".join(json.dumps({"key": f"{rid}|{i}", "request": body}) + "\n" for i, body in drafts)
+    data = lines.encode()
+    start = requests.post(f"{API}/upload/v1beta/files", timeout=60, json={"file": {"display_name": f"{rid}.jsonl"}},
+                          headers={**_headers(), "X-Goog-Upload-Protocol": "resumable",
+                                   "X-Goog-Upload-Command": "start",
+                                   "X-Goog-Upload-Header-Content-Length": str(len(data)),
+                                   "X-Goog-Upload-Header-Content-Type": "application/jsonl"})
+    start.raise_for_status()
+    up = requests.post(start.headers["x-goog-upload-url"], data=data, timeout=600,
+                       headers={"Content-Length": str(len(data)), "X-Goog-Upload-Offset": "0",
+                                "X-Goog-Upload-Command": "upload, finalize"})
+    up.raise_for_status()
+    file_name = up.json()["file"]["name"]
+    name = f"pictures {rid}" + (f" wave {wave}" if wave > 1 else "")
+    r = requests.post(f"{API}/v1beta/models/{pr.IMAGE_MODEL}:batchGenerateContent", headers=_headers(), timeout=60,
+                      json={"batch": {"display_name": name, "input_config": {"file_name": file_name}}})
+    r.raise_for_status()
+    return {"batch": r.json()["name"], "input_file": file_name,
+            "keys": {str(i): request_key(body) for i, body in drafts}}
 
 
 def _field(job, *paths):
@@ -165,8 +197,27 @@ def _collect(st, job):
         (work / f"scene_{int(i):03}.batch.png").write_bytes(base64.b64decode(data))
         (work / f"scene_{int(i):03}.batch.key").write_text(st["keys"][i])
         saved += 1
+    saved += st.get("saved") or 0
+    failed += st.get("failed") or 0
     st.update(state="SUCCEEDED", saved=saved, failed=failed, finished=time.time())
     pr.log(f"batch pictures: {st['row']}: {saved} drafts saved, {failed} missing")
+    if st.get("row_data") and st.get("wave", 1) == 1:
+        _second_wave(st)
+
+
+def _second_wave(st):
+    """Send the scenes that continue a moment, now that their opening pictures are back."""
+    try:
+        drafts = first_drafts(st["row_data"], wave=2)
+        if not drafts:
+            return
+        started = _start(st["row"], drafts, wave=2)
+        st.update(batch=started["batch"], input_file=started["input_file"], keys={**st["keys"], **started["keys"]},
+                  state="PENDING", wave=2, wave_submitted=time.time())
+        pr.log(f"batch pictures: {st['row']}: wave 2, {len(drafts)} continuing scenes sent ({st['batch']})")
+    except Exception as e:  # the render draws those scenes live
+        traceback.print_exc()
+        st["detail"] = f"wave 2 not sent: {str(e)[:250]}"
 
 
 def check_all():
@@ -188,7 +239,7 @@ def check_all():
                 elif any(state.endswith(s) for s in ("FAILED", "CANCELLED", "EXPIRED")):
                     st.update(state=state.split("_")[-1], finished=time.time(), detail=json.dumps(job)[:500])
                     pr.log(f"batch pictures: {st['row']}: batch {state}; the render will draw live")
-                elif time.time() - st["submitted"] > GIVE_UP_AFTER:
+                elif time.time() - st.get("wave_submitted", st["submitted"]) > GIVE_UP_AFTER:
                     cancel(st, "too old")
                 else:
                     st["state"] = "RUNNING" if "RUNNING" in state else "PENDING"
@@ -226,7 +277,7 @@ def status(ids=None):
             st = json.loads(path.read_text())
             if ids and st["row"] not in ids:
                 continue
-            out[st["row"]] = {k: st.get(k) for k in ("state", "batch", "saved", "failed", "detail")} | {
+            out[st["row"]] = {k: st.get(k) for k in ("state", "batch", "saved", "failed", "detail", "wave")} | {
                 "pictures": len(st.get("keys", {})), "submitted_ts": st["submitted"],
                 "submitted": datetime.datetime.fromtimestamp(st["submitted"]).isoformat(timespec="minutes")}
     return out
