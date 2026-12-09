@@ -274,7 +274,7 @@
   },
   {
    "say": "Gullu peeked in. The water was higher! Not much higher, but it was no longer lying flat at the very bottom. It was climbing, like a little silver ladder.",
-   "shot": "Looking down into the tall clay pot from above, lit by Jugnu's glow: many pebbles piled up at the bottom and the water resting on top of them, about one third of the way up the pot; Gullu's face peeking over the rim in amazement",
+   "shot": "Side view at eye level of the whole tall clay pot from its base to its narrow neck, Gullu standing beside it and peeking into the small opening at the top with one eye, amazed, Jugnu glowing right at the opening and lighting it up",
    "cast": [
     "Gullu",
     "Jugnu"
@@ -285,8 +285,9 @@
     "the only clay pot in the whole picture: tall and long like a narrow vase, about one metre high and much taller than it is wide (never round or squat), plain red-brown clay with no painting, a narrow neck at the top",
     "the pot stands perfectly upright on flat dusty ground between two big banyan roots; it is never tilted, tipped or lying down",
     "the pot's rim reaches Gullu's shoulder: Gullu is a little taller than the pot and looks down into it from above",
-    "many pebbles inside the pot",
-    "the water is about one third of the way up, still far below the neck"
+    "the water is hidden inside the pot; no water shows at the opening",
+    "seen from the side at eye level with the whole pot in view from its base to its rim; the opening at the top is small and round, much narrower than the body of the pot (about one fifth of its width), on a narrow neck",
+    "no view from directly above"
    ],
    "motion": false
   },
@@ -323,7 +324,7 @@
   },
   {
    "say": "The sun turned golden. The water had climbed halfway up the pot. Jugnu's light glowed a little brighter each time the water rose, as if the hope inside him was growing too.",
-   "shot": "Golden late-afternoon light on the dusty banyan roots; looking down into the tall, long clay pot from just above its rim, lit by Jugnu glowing warmer and brighter at the rim: many pebbles inside and the water now halfway up the pot",
+   "shot": "Golden late-afternoon light on the dusty banyan roots; side view of the whole tall, long clay pot with its narrow neck, Jugnu glowing warmer and brighter as he hovers at the small opening at the top",
    "cast": [
     "Jugnu"
    ],
@@ -333,7 +334,9 @@
     "the only clay pot in the whole picture: tall and long like a narrow vase, about one metre high and much taller than it is wide (never round or squat), plain red-brown clay with no painting, a narrow neck at the top",
     "the pot stands perfectly upright on flat dusty ground between two big banyan roots; it is never tilted, tipped or lying down",
     "Jugnu is tiny next to the tall pot",
-    "the water is about half way up the pot"
+    "the water is hidden inside the pot; no water shows at the opening",
+    "seen from the side at eye level with the whole pot in view from its base to its rim; the opening at the top is small and round, much narrower than the body of the pot (about one fifth of its width), on a narrow neck",
+    "no view from directly above"
    ],
    "motion": false
   },
@@ -356,14 +359,16 @@
   },
   {
    "say": "Plink! Plink! Plink! At last the water rose up into the narrow neck of the pot, shining like a little mirror, right where a tiny firefly could reach.",
-   "shot": "Close view looking down into the narrow neck of the tall clay pot, the water shining just below the rim and reflecting golden light, pebbles visible under the water",
+   "shot": "Side view of the upper half of the tall clay pot with its narrow neck and small round opening, the water now shining right at the opening just below the rim, reflecting golden light",
    "cast": [],
    "time": "sunset",
    "world": "the hottest, driest part of summer with no rain for weeks: short dry straw-yellow grass, dusty light-brown earth with cracks, a dusty but still-green banyan tree, and the pond almost dried up into cracked brown mud with only one small muddy puddle left in its middle; no lotus leaves, no full pond, no lush green grass anywhere",
    "must": [
     "the only clay pot in the whole picture: tall and long like a narrow vase, about one metre high and much taller than it is wide (never round or squat), plain red-brown clay with no painting, a narrow neck at the top",
     "the pot stands perfectly upright on flat dusty ground between two big banyan roots; it is never tilted, tipped or lying down",
-    "the water reaches up into the neck of the pot, just below the rim"
+    "the water reaches up into the neck of the pot, just below the rim",
+    "seen from the side at eye level showing the neck and the shoulder of the pot; the opening at the top is small and round, much narrower than the body of the pot (about one fifth of its width), on a narrow neck",
+    "no view from directly above"
    ],
    "motion": false
   },
