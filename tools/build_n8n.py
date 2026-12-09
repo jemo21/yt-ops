@@ -292,7 +292,9 @@ http(w, "List gameplay clips", [x, 480], "GET", "http://producer:8000/clips",
      headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")], executeOnce=True)
 
 BUILD_JOBS = r"""
-// Decide what to write today (for tomorrow's posts) and collect past titles per channel.
+// Decide what to write today (for posts the day after tomorrow) and collect past titles per channel.
+// Two days ahead since 9 Dec 2026: the first drafts of the pictures go to the half-price Gemini Batch API
+// and have a day to come back before the render (producer/batch_pictures.py).
 const CODES = """ + json.dumps({k: v["channel"] for k, v in CHANNELS.items()}) + r""";
 const past = {};
 for (const [code, ch] of Object.entries(CODES)) {
@@ -310,7 +312,7 @@ const reuseSleep = new Date() >= new Date('2026-12-26T00:00:00+05:30') && tinDon
 const reuseText = reuseSleep ? tinDone.map(e => `Episode ${e.id}: ${e.title}\n` + e.scenes.map(x =>
   `- ${e.id}:${x.n} | ${x.s.shot} | ${String(x.s.say || '').split(' ').slice(0, 25).join(' ')}`).join('\n')).join('\n\n') : '';
 const clipText = clips.map(c => `- ${c.file}${c.note ? ': ' + c.note : ''}`).join('\n');
-const tomorrow = new Date(Date.now() + 864e5).getDay(); // 0 Sun ... 6 Sat
+const tomorrow = new Date(Date.now() + 2 * 864e5).getDay(); // posting day: 0 Sun ... 6 Sat (name kept)
 const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
 
 // Weekly plan per channel. Edit here to change what is written and when.
@@ -344,7 +346,7 @@ w.nodes[-1]["_youtube"] = CHANNELS["TIN"]["youtube"]  # search only; any channel
 PACK = r"""
 const job = $('Build channel jobs').item.json;
 const trending = ($json.items || []).map(v => `- ${v.snippet.title} (${v.snippet.channelTitle})`).join('\n');
-const user = `Channel: ${job.channel}\nLanguage: ${job.language}\nWrite these videos for tomorrow: ${job.formats.join(', ')}\n\n` +
+const user = `Channel: ${job.channel}\nLanguage: ${job.language}\nWrite these videos for the day after tomorrow: ${job.formats.join(', ')}\n\n` +
   `Top videos on this subject in the last 7 days (learn what topics and hooks work; never copy):\n${trending}\n\n` +
   `Our last 30 titles on this channel (do not repeat):\n${job.past_titles.map(t => '- ' + t).join('\n') || '- none yet'}` +
   (job.clips ? `\n\nOur recorded gameplay clips (write only about these):\n${job.clips}` : '') +
@@ -411,7 +413,7 @@ for (const item of $input.all()) {
       scene_prompts: compact(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,
       thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,
       synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',
-      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: 'written by n8n', publish_at: ''
+      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: 'written by n8n; batch pictures', publish_at: ''
     }});
   }
 }
@@ -436,6 +438,11 @@ const parts = Object.entries(n).map(([k, v]) => `[${k}] ${v}`);
 return [{ json: { text: parts.length ? '📝 New scripts on the board: ' + parts.join(', ') : '📝 No scripts due today.' } }];
 """, [x + 1260, y + 60])
 telegram(w, "Tell me", "={{ $json.text }}", [x + 1480, y + 60])
+http(w, "Send first pictures to batch", [x + 1260, y + 240], "POST", "http://producer:8000/prefetch",
+     headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")], executeOnce=True,
+     json_body="={{ JSON.stringify({ rows: $('Parse scripts into rows').all().map(i => i.json) }) }}")
+w.nodes[-1]["onError"] = "continueRegularOutput"  # a batch problem only means the render draws at full price
+w.link("Parse scripts into rows", "Send first pictures to batch")
 w.link("Parse scripts into rows", "Count")
 w.link("Count", "Tell me")
 for code_, cfg_ in CHANNELS.items():
@@ -543,7 +550,10 @@ def build_publish(code_):
     const done = s => ['Review', 'Approved', 'Published'].includes(s);
     const ready = new Set(src.filter(r => done(r.status)).map(r => r.id));
     const ownDone = new Set(own.filter(r => ['Approved', 'Published'].includes(r.status)).map(r => r.id));
+    // Scripts are written two days ahead; their half-price batch pictures get until tomorrow to come back.
+    const todayIst = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const rows = own.filter(r => r.status === 'Scripted').filter(r => {
+      if (/batch pictures/.test(String(r.notes || '')) && String(r.created || '').slice(0, 10) >= todayIst) return false;
       const m = String(r.notes || '').match(/pictures from ([\w\-]+)/);
       if (m) return ready.has(m[1]);
       let sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}

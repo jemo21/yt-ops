@@ -46,6 +46,17 @@ LOCK = threading.Semaphore(1)  # one render at a time on a small VPS
 threading.Thread(target=lambda: make_brand(), daemon=True).start()
 
 
+def start_batch_poller():
+    try:
+        import batch_pictures
+        batch_pictures.poller()
+    except Exception:
+        traceback.print_exc()
+
+
+threading.Thread(target=start_batch_poller, daemon=True).start()
+
+
 def check(token):
     if TOKEN and token != TOKEN:
         raise HTTPException(status_code=401, detail="bad token")
@@ -92,6 +103,24 @@ def voice_samples(body: dict, x_token: str = Header(default="")):
                                            str(body.get("label", "sample")))}
 
 
+@app.post("/prefetch")
+def prefetch(body: dict, x_token: str = Header(default="")):
+    """ALL · 01 sends the rows it just wrote: {"rows": [...]}. Their first drafts go to the half-price
+    Gemini Batch API in the background (see batch_pictures.py)."""
+    check(x_token)
+    import batch_pictures
+    rows = [r for r in (body.get("rows") or []) if isinstance(r, dict) and r.get("id")][:20]
+    threading.Thread(target=lambda: [batch_pictures.submit(r) for r in rows], daemon=True).start()
+    return {"queued": [r["id"] for r in rows]}
+
+
+@app.get("/prefetch")
+def prefetch_status(ids: str = "", x_token: str = Header(default="")):
+    check(x_token)
+    import batch_pictures
+    return batch_pictures.status(set(filter(None, ids.split(","))) or None)
+
+
 @app.get("/health")
 def health():
     """busy = a video is being made, or a finished one has not been collected by n8n yet
@@ -100,7 +129,7 @@ def health():
     busy = any(j.get("status") in ("queued", "running")
                or (not j.get("fetched") and now - j.get("finished", 0) < 1800)
                for j in JOBS.values())
-    return {"ok": True, "busy": busy, "features": ["twins", "voice-samples", "review-cache", "hindi-lint", "dub", "dub2", "dub3", "tin-minecraft", "reuse-pictures", "gemini-retry", "loudnorm", "usage-ledger", "dub4", "no-tusks", "one-trunk", "fix-edit", "from-fix", "motion-status", "tts-3.8", "tts-3.8-only"]}  # features: lets n8n/Claude check the deployed code
+    return {"ok": True, "busy": busy, "features": ["twins", "voice-samples", "review-cache", "hindi-lint", "dub", "dub2", "dub3", "tin-minecraft", "reuse-pictures", "gemini-retry", "loudnorm", "usage-ledger", "dub4", "no-tusks", "one-trunk", "fix-edit", "from-fix", "motion-status", "tts-3.8", "tts-3.8-only", "batch-pictures"]}  # features: lets n8n/Claude check the deployed code
 
 
 @app.get("/motion-status")

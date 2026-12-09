@@ -22,7 +22,7 @@ _lock = threading.Lock()
 DEFAULT_PRICES = {
     "usd_to_inr": 95.0,
     "gemini-nano-banana-2.1": {"input_per_m": 1.50, "text_out_per_m": 7.50, "image_out_per_m": 30.00,
-                               "per_image_fallback": 0.0336},
+                               "per_image_fallback": 0.0336, "batch_discount": 0.5},
     "gemini-3.1-flash-tts-preview": {"input_per_m": 1.00, "audio_out_per_m": 20.00},
     "gemini-2.5-flash-preview-tts": {"input_per_m": 0.50, "audio_out_per_m": 10.00},
     "gemini-3.8-flash-tts": {"input_per_m": 0.50, "audio_out_per_m": 9.00, "flex_discount": 0.5,
@@ -95,7 +95,7 @@ def record(kind, model, cost_usd, **units):
         print(f"[producer] usage ledger: {e}", flush=True)
 
 
-def gemini(kind, model, reply, fallback_image=False, tier="standard"):
+def gemini(kind, model, reply, fallback_image=False, tier="standard", batch=False, row=None, channel=None):
     """Gemini image or speech reply -> ledger line from usageMetadata."""
     p = price_for(model)
     um = reply.get("usageMetadata") or {}
@@ -110,7 +110,11 @@ def gemini(kind, model, reply, fallback_image=False, tier="standard"):
                 + _m(text_tokens, p.get("text_out_per_m")))
         if not um and fallback_image:
             cost = p.get("per_image_fallback", 0)
-        record("image", model, cost, input_tokens=prompt, image_tokens=image_tokens, text_tokens=text_tokens)
+        extra = {"batch": True} if batch else {}
+        if row is not None:  # the batch collector runs beside renders: name its own video
+            extra.update(row=row, channel=channel or "")
+        record("image", model, cost * (p.get("batch_discount", 0.5) if batch else 1),
+               input_tokens=prompt, image_tokens=image_tokens, text_tokens=text_tokens, **extra)
     else:
         today = f"{datetime.datetime.now(IST):%Y-%m-%d}"
         record("voice", model, voice_cost(p, today, prompt, out, tier), input_tokens=prompt, audio_tokens=out,
@@ -142,8 +146,9 @@ def cost_of(ln, table):
     if ln["kind"] == "image":
         if not (ln.get("input_tokens") or ln.get("image_tokens") or ln.get("text_tokens")):
             return p.get("per_image_fallback", 0.0), True
-        return (_m(ln.get("input_tokens"), p.get("input_per_m")) + _m(ln.get("image_tokens"), p.get("image_out_per_m"))
-                + _m(ln.get("text_tokens"), p.get("text_out_per_m"))), True
+        cost = (_m(ln.get("input_tokens"), p.get("input_per_m")) + _m(ln.get("image_tokens"), p.get("image_out_per_m"))
+                + _m(ln.get("text_tokens"), p.get("text_out_per_m")))
+        return cost * (p.get("batch_discount", 0.5) if ln.get("batch") else 1), True
     if ln["kind"] == "voice":
         return voice_cost(p, str(ln.get("ts", ""))[:10], ln.get("input_tokens"), ln.get("audio_tokens"),
                           ln.get("tier", "standard")), True

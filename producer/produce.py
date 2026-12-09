@@ -164,19 +164,25 @@ def gemini_parts(reply):
     return parts, ""
 
 
-def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=(), size=None, edit=False):
-    """refs: image files the model should copy characters from (keeps the cast on-model).
-    edit=True: the first ref is a picture to change, and the prompt says how (no cast preface)."""
+def image_request(prompt, aspect, refs=(), size=None, edit=False):
+    """The request body for one picture. Shared by live drawing and batch_pictures, so a batch draft is
+    made from exactly the request a live draw would send."""
     check_prompt(prompt)
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     parts = [{"inline_data": {"mime_type": "image/png", "data": base64.b64encode(Path(r).read_bytes()).decode()}}
              for r in refs]
     if refs and not edit:
         prompt = ("The attached images are the official character designs. Draw any of these characters "
                   "exactly as they look there (same shape, colours and clothes). " + prompt)
-    body = {"contents": [{"parts": parts + [{"text": prompt}]}],
+    return {"contents": [{"parts": parts + [{"text": prompt}]}],
             "generationConfig": {"responseModalities": ["IMAGE"],
                                  "imageConfig": {"aspectRatio": aspect, **({"imageSize": size} if size else {})}}}
+
+
+def gemini_image(prompt, aspect, dest, model=IMAGE_MODEL, refs=(), size=None, edit=False):
+    """refs: image files the model should copy characters from (keeps the cast on-model).
+    edit=True: the first ref is a picture to change, and the prompt says how (no cast preface)."""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    body = image_request(prompt, aspect, refs, size, edit)
     # key in a header, never in the URL: error messages quote the URL and travel to the board and Telegram
     why = ""
     for attempt in range(3):
@@ -522,14 +528,38 @@ def narrate_scenes(scenes, lang, work, channel="", sleep=False, fmt="long"):
 QA_STATS = {}
 
 
-def draw_scene(sc, style, aspect, img, channel, work, i):
-    """Draw one picture, then let the director's reviewer check it; redraw up to twice if it fails."""
+def first_draw(sc, style, channel):
+    """(prompt, reference pictures) for a scene's first try. batch_pictures uses the same."""
     base = f"{style}. {expand_cast(director.shot_prompt(sc, channel), sc)}"
     refs = cast_refs(channel, " ".join(director.cast_of(sc)) + " " + director.shot_of(sc))
+    return base, refs
+
+
+def use_batch_draft(prompt, aspect, refs, img, work, i):
+    """Use the half-price batch draft for this scene if it was made from exactly this request."""
+    draft, keyf = work / f"scene_{i:03}.batch.png", work / f"scene_{i:03}.batch.key"
+    if not draft.exists():
+        return False
+    import batch_pictures
+    same = keyf.exists() and keyf.read_text().strip() == batch_pictures.request_key(image_request(prompt, aspect, refs))
+    if same:
+        draft.replace(img)
+        log(f"scene {i}: using the batch draft")
+    else:
+        draft.unlink(missing_ok=True)  # the scene was edited after the batch: draw it fresh
+        log(f"scene {i}: batch draft is for an older version of this scene, drawing live")
+    keyf.unlink(missing_ok=True)
+    return same
+
+
+def draw_scene(sc, style, aspect, img, channel, work, i):
+    """Draw one picture, then let the director's reviewer check it; redraw up to twice if it fails."""
+    base, refs = first_draw(sc, style, channel)
     fixes, verdict = [], {"ok": True, "problems": [], "attempts": 0}
     for attempt in range(3):
         prompt = base if not fixes else base + " Fix these problems from the last try: " + "; ".join(fixes)
-        gemini_image(prompt, aspect, img, refs=refs)
+        if not (attempt == 0 and use_batch_draft(prompt, aspect, refs, img, work, i)):
+            gemini_image(prompt, aspect, img, refs=refs)
         try:
             ok, problems = director.review(img, sc, refs=refs, channel=channel)
             QA_STATS["checked"] += 1
@@ -1002,6 +1032,12 @@ def produce(row, skip_ai=False):
     w, h, aspect = SIZES[fmt]
     work = OUT_DIR / "work" / rid
     work.mkdir(parents=True, exist_ok=True)
+    if not skip_ai:
+        try:  # collect half-price batch drafts made for this row, or cancel a batch that is too late
+            import batch_pictures
+            batch_pictures.before_render(rid)
+        except Exception as e:
+            log(f"batch pictures: {e}")
     style = row.get("style") or STYLES.get(row.get("channel", ""), "")
     scenes = row["scene_prompts"]
     if isinstance(scenes, str):
