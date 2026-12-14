@@ -1147,9 +1147,10 @@ def produce(row, skip_ai=False):
     log(f"row {rid}: {len(scenes)} scenes, {total:.1f}s narration, {'scene-locked' if locked else 'even split'}")
     reviews = []
     bible = bool(continuity.bible_of(scenes))
-    for w in continuity.warnings(row["scene_prompts"] if isinstance(row["scene_prompts"], list)
-                                 else json.loads(row["scene_prompts"]))[:10]:
-        log(f"continuity: {w}")
+    # not "w": that is the frame width used by every ffmpeg call below
+    for note in continuity.warnings(row["scene_prompts"] if isinstance(row["scene_prompts"], list)
+                                    else json.loads(row["scene_prompts"]))[:10]:
+        log(f"continuity: {note}")
     if bible and not skip_ai:
         ensure_plates(scenes, style, aspect, work, channel)
 
