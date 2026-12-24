@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "9b95d6c7-599c-46ad-bd0a-b34c5befbe02",
+      "id": "e2c842d2-ffa2-4579-8bde-d69fc400ef7d",
       "name": "Every 2 hours",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -37,7 +37,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "b9862053-2e98-4e1b-8061-a0012b196753",
+      "id": "d023d930-c207-4f81-a862-ce0e52e8bcee",
       "name": "Read TIN",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -55,9 +55,9 @@
     },
     {
       "parameters": {
-        "jsCode": "\n    const own = $('Read TIN').all().map(i => i.json);\n    const src = [];\n    const done = s => ['Review', 'Approved', 'Published'].includes(s);\n    const ready = new Set(src.filter(r => done(r.status)).map(r => r.id));\n    const ownDone = new Set(own.filter(r => ['Approved', 'Published'].includes(r.status)).map(r => r.id));\n    // Scripts are written two days ahead and their first pictures go to the half-price Gemini batch.\n    // A row renders as soon as its batch is back (or failed, or had nothing to draw), so the owner has\n    // about two days for approval and fixes. A batch still running after 20 h is not waited for (the\n    // render draws the rest live); a row the producer knows nothing about waits until the next IST day.\n    const todayIst = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);\n    const batchRows = own.filter(r => r.status === 'Scripted' && /batch pictures/.test(String(r.notes || '')));\n    let batch = null;\n    if (batchRows.length) {\n      try {\n        batch = await this.helpers.httpRequest({ method: 'GET', json: true, timeout: 20000,\n          url: 'http://producer:8000/prefetch?ids=' + encodeURIComponent(batchRows.map(r => r.id).join(',')),\n          headers: { 'x-token': $env.PRODUCER_TOKEN } });\n      } catch (e) { batch = null; }  // producer unreachable: fall back to waiting a day\n    }\n    const picturesReady = r => {\n      const st = batch && batch[r.id];\n      if (!st) return String(r.created || '').slice(0, 10) < todayIst;\n      if (['PENDING', 'RUNNING'].includes(st.state)) return Date.now() / 1000 - (st.submitted_ts || 0) > 20 * 3600;\n      return true;\n    };\n    const rows = own.filter(r => r.status === 'Scripted').filter(r => {\n      if (/batch pictures/.test(String(r.notes || '')) && !picturesReady(r)) return false;\n      const m = String(r.notes || '').match(/pictures from ([\\w\\-]+)/);\n      if (m) return ready.has(m[1]);\n      let sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}\n      if (sp.length && sp.every(s => s.compile)) return sp.every(s => ownDone.has(s.compile)); // a compilation waits for its episodes\n      return true;\n    });\n    return rows.slice(0, 1).map(r => ({ json: { ...r, tab: 'TIN' } }));\n    "
+        "jsCode": "\n    const own = $('Read TIN').all().map(i => i.json);\n    const src = [];\n    const done = s => ['Review', 'Approved', 'Published'].includes(s);\n    const ready = new Set(src.filter(r => done(r.status)).map(r => r.id));\n    const ownDone = new Set(own.filter(r => ['Approved', 'Published'].includes(r.status)).map(r => r.id));\n    // Scripts are written two days ahead and their first pictures go to the half-price Gemini batch.\n    // A row renders as soon as its batch is back (or failed, or had nothing to draw), so the owner has\n    // about two days for approval and fixes. A batch still running after 20 h is not waited for (the\n    // render draws the rest live); a row the producer knows nothing about waits until the next IST day.\n    const todayIst = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);\n    const batchRows = own.filter(r => r.status === 'Scripted' && /batch pictures/.test(String(r.notes || '')));\n    let batch = null;\n    if (batchRows.length) {\n      try {\n        batch = await this.helpers.httpRequest({ method: 'GET', json: true, timeout: 20000,\n          url: 'http://producer:8000/prefetch?ids=' + encodeURIComponent(batchRows.map(r => r.id).join(',')),\n          headers: { 'x-token': $env.PRODUCER_TOKEN } });\n      } catch (e) { batch = null; }  // producer unreachable: fall back to waiting a day\n    }\n    const picturesReady = r => {\n      const st = batch && batch[r.id];\n      if (!st) return String(r.created || '').slice(0, 10) < todayIst;\n      if (['PENDING', 'RUNNING'].includes(st.state)) return Date.now() / 1000 - (st.submitted_ts || 0) > 20 * 3600;\n      return true;\n    };\n    const rows = own.filter(r => r.status === 'Scripted').filter(r => {\n      if (/batch pictures/.test(String(r.notes || '')) && !picturesReady(r)) return false;\n      const m = String(r.notes || '').match(/pictures from ([\\w\\-]+)/);\n      if (m) return ready.has(m[1]);\n      let sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}\n      if (sp.length && sp.every(s => s.compile)) return sp.every(s => ownDone.has(s.compile)); // a compilation waits for its episodes\n      return true;\n    });\n    rows.sort((a, b) => /hot lane/.test(String(b.notes || '')) - /hot lane/.test(String(a.notes || '')));  // hot-lane Shorts render first\n    return rows.slice(0, 1).map(r => ({ json: { ...r, tab: 'TIN' } }));\n    "
       },
-      "id": "651f0033-30f8-48ce-984a-bd82554825e2",
+      "id": "eed7a00d-8789-4a9a-878a-fc9b52a72dce",
       "name": "Pick a scripted row",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -79,7 +79,7 @@
           "waitForSubWorkflow": false
         }
       },
-      "id": "5775bb48-0e10-48f1-b52f-bab13f25e34b",
+      "id": "397f595c-0094-4673-a49e-47fe71567baa",
       "name": "Render & approve",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
@@ -90,9 +90,9 @@
     },
     {
       "parameters": {
-        "jsCode": "\n    const all = $input.all().map(i => i.json);\n    const rows = all.filter(r => r.status === 'Approved' && !r.youtube_id).slice(0, 4); // never upload twice\n    const SLOTS = {\"short\": [[0, 1, 2, 3, 4, 5, 6], \"18:00\"], \"long\": [[3, 6], \"17:30\"], \"sleep\": [[0], \"21:30\"]};\n    const IST = 5.5 * 3600e3, taken = new Set(all.map(r => Date.parse(r.publish_at)).filter(t => t > 0));\n    const nextSlot = fmt => {  // next free calendar slot at least 2 h away (time to process)\n      const s = SLOTS[fmt]; if (!s) return '';\n      const [h, m] = s[1].split(':').map(Number), now = new Date(Date.now() + IST);\n      for (let d = 0; d < 60; d++) {\n        const t = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + d, h, m) - IST;\n        if (!s[0].includes(new Date(t + IST).getUTCDay()) || t < Date.now() + 2 * 3600e3 || taken.has(t)) continue;\n        taken.add(t);\n        return new Date(t + IST).toISOString().slice(0, 19) + '+05:30';\n      }\n      return '';\n    };\n    return rows.map(r => ({ json: Date.parse(r.publish_at) > Date.now() + 30 * 60e3 ? r\n      : { ...r, publish_at: nextSlot(r.format) || r.publish_at } }));\n    "
+        "jsCode": "\n    const all = $input.all().map(i => i.json);\n    const rows = all.filter(r => r.status === 'Approved' && !r.youtube_id).slice(0, 4); // never upload twice\n    const SLOTS = {\"short\": [[0, 1, 2, 3, 4, 5, 6], \"18:00\", \"21:00\"], \"long\": [[3, 6], \"17:30\"], \"sleep\": [[0], \"21:30\"]};\n    const IST = 5.5 * 3600e3, taken = new Set(all.map(r => Date.parse(r.publish_at)).filter(t => t > 0));\n    const nextSlot = fmt => {  // next free calendar slot at least 2 h away (time to process)\n      const s = SLOTS[fmt]; if (!s) return '';\n      const now = new Date(Date.now() + IST);\n      for (let d = 0; d < 60; d++) for (const time of s.slice(1)) {\n        const [h, m] = time.split(':').map(Number);\n        const t = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + d, h, m) - IST;\n        if (!s[0].includes(new Date(t + IST).getUTCDay()) || t < Date.now() + 2 * 3600e3 || taken.has(t)) continue;\n        taken.add(t);\n        return new Date(t + IST).toISOString().slice(0, 19) + '+05:30';\n      }\n      return '';\n    };\n    return rows.map(r => ({ json: Date.parse(r.publish_at) > Date.now() + 30 * 60e3 ? r\n      : { ...r, publish_at: nextSlot(r.format) || r.publish_at } }));\n    "
       },
-      "id": "e522d6a0-ab80-4db7-9ee1-a1b5ec9ce78f",
+      "id": "9e028dde-4724-4ae2-9196-ca8c341fe71e",
       "name": "Pick approved rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -113,7 +113,7 @@
           }
         }
       },
-      "id": "497e9da7-2f03-4aa8-95ae-506908bcedf9",
+      "id": "a9a76c93-b236-40f6-8822-201a5ccab029",
       "name": "Download video",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -142,7 +142,7 @@
           "notifySubscribers": true
         }
       },
-      "id": "a4318e26-6510-4b13-8271-6f9f79f62232",
+      "id": "b2f51173-05a2-413f-b3e0-9755e09288a6",
       "name": "YouTube: upload",
       "type": "n8n-nodes-base.youTube",
       "typeVersion": 1,
@@ -177,7 +177,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ id: $('YouTube: upload').item.json.uploadId, status: { privacyStatus: $env.PUBLISH_MODE === 'public' && !(Date.parse($('Pick approved rows').item.json.publish_at) > Date.now()) ? 'public' : 'private', ...(Date.parse($('Pick approved rows').item.json.publish_at) > Date.now() + 10 * 60e3 ? { publishAt: new Date(Date.parse($('Pick approved rows').item.json.publish_at)).toISOString() } : {}), selfDeclaredMadeForKids: String($('Pick approved rows').item.json.made_for_kids).toLowerCase() === 'true', containsSyntheticMedia: String($('Pick approved rows').item.json.synthetic).toLowerCase() === 'true' } }) }}"
       },
-      "id": "581dfe77-c396-427e-90ec-be2e4fcae296",
+      "id": "67be52e6-c1fb-434f-98e6-3c72df5df82f",
       "name": "YouTube: set kids + AI flags",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -208,7 +208,7 @@
           }
         }
       },
-      "id": "efb2f88a-b4d9-4ff3-b10b-5cf848540e21",
+      "id": "34c4c0b7-d2ff-453e-a4cd-98b32fb063a6",
       "name": "Download thumbnail",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -241,7 +241,7 @@
         "contentType": "binaryData",
         "inputDataFieldName": "data"
       },
-      "id": "633ec29b-2e89-4c8e-9e0d-2084cf61325b",
+      "id": "10d79f0e-3084-4bd3-8a6a-ca78a8f627ea",
       "name": "YouTube: set thumbnail",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -280,7 +280,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ snippet: { playlistId: ({\"long\": \"PLZ_cvOPTkYZI\", \"short\": \"PLGiJTpsXMLnc\", \"sleep\": \"PLWygUTqEB5UQ\"})[$('Pick approved rows').item.json.format] || 'PLZ_cvOPTkYZI', resourceId: { kind: 'youtube#video', videoId: $('YouTube: upload').item.json.uploadId } } }) }}"
       },
-      "id": "8e067181-8835-42e8-a71f-fa6cc3dd6eb7",
+      "id": "0cfff277-3744-4839-a0cf-e19ca7076ec9",
       "name": "YouTube: add to playlist",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -312,7 +312,7 @@
           }
         }
       },
-      "id": "018dd791-fb30-4255-b917-ac7bec39116a",
+      "id": "5e77b2ed-a702-4954-98b0-f22a0b2669c6",
       "name": "Download captions",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -347,7 +347,7 @@
         "rawContentType": "multipart/related; boundary=ytopscaptions",
         "body": "={{ '--ytopscaptions\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n' + JSON.stringify({ snippet: { videoId: $('YouTube: upload').item.json.uploadId, language: $('Pick approved rows').item.json.language || 'en', name: 'English', isDraft: false } }) + '\\r\\n--ytopscaptions\\r\\nContent-Type: application/octet-stream\\r\\n\\r\\n' + String($json.data || '') + '\\r\\n--ytopscaptions--' }}"
       },
-      "id": "018316f0-b813-43b8-890a-1e933bb0b3d8",
+      "id": "e08f4ac0-c246-464b-bdc6-03ebb24b1618",
       "name": "YouTube: add captions",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -373,7 +373,7 @@
           },
           "conditions": [
             {
-              "id": "46e777ff-7d56-42ee-8479-eb0121720a0b",
+              "id": "eb7c0cae-1053-4c50-9aa3-58075a03f5f0",
               "leftValue": "={{ $('Pick approved rows').item.json.format === 'short' && !!$env.IG_USER_ID && $env.IG_USER_ID !== '0' }}",
               "operator": {
                 "type": "boolean",
@@ -386,7 +386,7 @@
         },
         "options": {}
       },
-      "id": "397763d0-b413-4e28-a7d6-9f90302f7914",
+      "id": "ff2cc5ef-f846-419c-a37f-864642d6c44a",
       "name": "Short and Instagram set up?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -400,7 +400,7 @@
         "jsCode": "\n    const r = $('Pick approved rows').item.json;\n    const kids = String(r.made_for_kids).toLowerCase() === 'true';\n    const caption = kids\n      ? `Tonight's bedtime story for your little one 🌙 ${r.title}\\nFull episode on our YouTube channel.`\n      : `${r.title}\\n${r.description}`;\n    return { json: { video_url: r.video_url, caption } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "54bcf77c-7e51-4a07-b984-f24db395fe43",
+      "id": "63447be9-ef92-4cfb-bd09-f30661a53484",
       "name": "Instagram caption",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -438,7 +438,7 @@
           ]
         }
       },
-      "id": "f5f0509f-38cf-4038-9ecb-82fe3734924d",
+      "id": "95316bf4-50c3-4fba-8878-2720f89fa2c6",
       "name": "Instagram: create Reel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -456,7 +456,7 @@
         "amount": 90,
         "unit": "seconds"
       },
-      "id": "56aca5da-ab7b-4e73-8737-96d5835ed1f0",
+      "id": "a2626ee1-ce61-4d4b-bbca-cf66c5123869",
       "name": "Wait 90 sec",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -464,7 +464,7 @@
         2420,
         -620
       ],
-      "webhookId": "8b8a4804-dd69-4df4-9307-a5c398c15f92"
+      "webhookId": "5a371b5d-f942-4834-9181-8a218b74cf49"
     },
     {
       "parameters": {
@@ -483,7 +483,7 @@
           ]
         }
       },
-      "id": "533cb823-2309-4284-a7fd-23c8ad9acfe7",
+      "id": "33229700-3bfc-418a-9e44-bacdc8dfaed7",
       "name": "Instagram: publish Reel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -501,7 +501,7 @@
         "jsCode": "\n    const r = $('Pick approved rows').item.json;\n    return { json: { id: r.id, status: 'Published', youtube_id: $('YouTube: upload').item.json.uploadId,\n      published: new Date().toISOString().slice(0, 16), publish_at: r.publish_at || '', notes: Date.parse(r.publish_at) > Date.now() + 10 * 60e3 ? 'scheduled for ' + r.publish_at\n           : $env.PUBLISH_MODE === 'public' ? 'live' : 'uploaded private (schedule it in Studio, or set publish_at)' } };\n    ",
         "mode": "runOnceForEachItem"
       },
-      "id": "0313ae55-1fb6-4f8a-a86f-23eaccc2069f",
+      "id": "8bf428e9-f388-494b-882d-c0a28bb78b72",
       "name": "Mark published",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -533,7 +533,7 @@
         "options": {},
         "authentication": "oAuth2"
       },
-      "id": "e8bf89f1-2020-4052-9372-f41ca0e65625",
+      "id": "e0636340-d16d-403b-9a77-d66a8ad3c2e5",
       "name": "Board: published",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
@@ -557,7 +557,7 @@
           "parse_mode": "HTML"
         }
       },
-      "id": "4cb0d304-3b3a-4aa7-95b0-b6acee7e5b21",
+      "id": "58ea9345-9377-4a7f-81ae-06ffb7980b2a",
       "name": "Published alert",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
