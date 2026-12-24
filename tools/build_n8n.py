@@ -528,10 +528,14 @@ for (const item of $input.all()) {
   for (const v of videos) {
     const code = CODE_OF[v.channel] || 'ALL';
     if (compact(v.scene_prompts).length > 49000) continue;  // too big for a Sheets cell: skipped, never half-written
+    // An answer can come back with an empty storyboard (21 Dec: a TIN long video had script "" and no scenes).
+    // Such a row goes on the board as Error, never Scripted, so it can't block that channel's render queue.
+    const sp = v.scene_prompts || [];
+    const empty = !sp.length || !sp.every(s => s && s.say && (s.shot || s.clip || s.from || s.compile));
     out.push({ json: {
       tab: code,
       id: `${code.toLowerCase()}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      status: 'Scripted', created: new Date().toISOString().slice(0, 10),
+      status: empty ? 'Error' : 'Scripted', created: new Date().toISOString().slice(0, 10),
       channel: v.channel, language: v.language, format: v.format,
       // a follow-up is marked in its topic (notes are overwritten at publishing), so a winner gets only one
       topic: job.sequel && v.sequel_of === job.sequel.youtube_id && v.format === job.sequel.format ? `[sequel of ${v.sequel_of}] ${v.topic}` : v.topic,
@@ -541,7 +545,7 @@ for (const item of $input.all()) {
       scene_prompts: compact(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,
       thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,
       synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',
-      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes, publish_at: ''
+      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: empty ? 'scriptwriter returned an empty storyboard; ask Claude to rewrite it' : notes, publish_at: ''
     }});
   }
 }
@@ -563,7 +567,9 @@ for code_ in CHANNELS:
 code(w, "Count", r"""
 const n = {}; for (const i of $('Parse scripts into rows').all()) n[i.json.tab] = (n[i.json.tab] || 0) + 1;
 const parts = Object.entries(n).map(([k, v]) => `[${k}] ${v}`);
-return [{ json: { text: parts.length ? '📝 New scripts on the board: ' + parts.join(', ') : '📝 No scripts due today.' } }];
+const bad = $('Parse scripts into rows').all().map(i => i.json).filter(r => r.status === 'Error');
+const warn = bad.length ? '\n⚠️ Empty script, marked Error (ask Claude to rewrite): ' + bad.map(r => `[${r.tab}] ${r.title}`).join('; ') : '';
+return [{ json: { text: (parts.length ? '📝 New scripts on the board: ' + parts.join(', ') : '📝 No scripts due today.') + warn } }];
 """, [x + 1260, y + 60])
 telegram(w, "Tell me", "={{ $json.text }}", [x + 1480, y + 60])
 http(w, "Send first pictures to batch", [x + 1260, y + 240], "POST", "http://producer:8000/prefetch",
@@ -658,6 +664,18 @@ w.link("Error?", "Wait 4 min", 1)
 w.chain("Mark error", "Board: error", "Error alert")
 w.chain("Mark review", "Board: review", "Telegram: approve?", "Approved or redo", "Board: decision",
         "Confirm text", "Telegram: confirm")
+# The producer can refuse a row (for example an empty storyboard). Mark it Error and alert, instead of
+# leaving it Scripted, where the next run picks it again and the rows behind it never render (21-22 Dec).
+next(n for n in w.nodes if n["name"] == "Producer: start render")["onError"] = "continueErrorOutput"
+code(w, "Mark start failed", r"""
+const e = $json.error || {};
+const why = String(e.description || e.message || JSON.stringify(e)).slice(0, 300);
+return { json: { id: $('Render request').first().json.id, status: 'Error', notes: 'render refused: ' + why } };
+""", [440, 480], each=True)
+w.link("Producer: start render", "Mark start failed", 1)
+w.link("Mark start failed", "Board: error")
+# A Google Sheets 503 lost an approval on 20 Dec: retry board writes instead of failing the run.
+retry_sheets(w)
 w.dump(KIT / "n8n/ALL_render_approve.json")
 
 
