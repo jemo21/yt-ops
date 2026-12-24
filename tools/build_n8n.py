@@ -178,7 +178,9 @@ CHANNELS = {
             "playlists": {"long": "PLZ_cvOPTkYZI", "short": "PLGiJTpsXMLnc", "sleep": "PLWygUTqEB5UQ"},
             # release calendar (IST, weekday 0 = Sunday): an approved video with no future publish_at
             # gets the next free slot for its format when it uploads, so nothing is left private by accident
-            "slots": {"short": [[0, 1, 2, 3, 4, 5, 6], "18:00"], "long": [[3, 6], "17:30"], "sleep": [[0], "21:30"]}},
+            # a second time is the same-day fallback: without it, two Shorts already scheduled ahead would
+            # keep every hot-lane Short two days late for good
+            "slots": {"short": [[0, 1, 2, 3, 4, 5, 6], "18:00", "21:00"], "long": [[3, 6], "17:30"], "sleep": [[0], "21:30"]}},
 }
 CODE_OF = {v["channel"]: k for k, v in CHANNELS.items()}
 TWIN_PROMPT = (KIT / "prompts/twin_hi.md").read_text()
@@ -291,19 +293,36 @@ for code_ in CHANNELS:
 http(w, "List gameplay clips", [x, 480], "GET", "http://producer:8000/clips",
      headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")], executeOnce=True)
 
+OUR_IDS = r"""
+// Our own videos uploaded in the last 14 days (all channels), for the follow-up check in "Build channel jobs".
+const CODES = """ + json.dumps(list(CHANNELS)) + r""";
+const cutoff = Date.now() - 14 * 864e5, ids = [];
+for (const code of CODES) for (const r of $('Read ' + code).all().map(i => i.json))
+  if (r.youtube_id && Date.parse(r.published) > cutoff) ids.push(r.youtube_id);
+return [{ json: { ids: ids.slice(-50).join(',') || 'none' } }];
+"""
+code(w, "Our recent video ids", OUR_IDS, [x + 160, 480])
+http(w, "YouTube: our recent videos", [x + 160, 660], "GET", "https://www.googleapis.com/youtube/v3/videos",
+     query=[("part", "snippet,statistics,status"), ("id", "={{ $json.ids }}"), ("maxResults", "50")],
+     cred="youTubeOAuth2Api", executeOnce=True, alwaysOutputData=True, onError="continueRegularOutput")
+w.nodes[-1]["_youtube"] = CHANNELS["TIN"]["youtube"]  # public stats only; 1 quota unit
+
 BUILD_JOBS = r"""
-// Decide what to write today (for posts the day after tomorrow) and collect past titles per channel.
-// Two days ahead since 9 Dec 2026: the first drafts of the pictures go to the half-price Gemini Batch API
-// and have a day to come back before the render (producer/batch_pictures.py).
+// Decide what to write today and collect past titles per channel. One output item per YouTube search;
+// each carries its job, and "Pack trend context" puts the searches of one job back together.
+// Evergreen videos are written two days ahead (since 9 Dec 2026): their first pictures go to the
+// half-price Gemini Batch API (producer/batch_pictures.py). The TIN hot lane (17 Dec 2026) is written for
+// "as soon as approved": its pictures are drawn live at full price, so a rising topic is not two days late.
 const CODES = """ + json.dumps({k: v["channel"] for k, v in CHANNELS.items()}) + r""";
-const past = {};
+const rowsOf = {}, past = {};
 for (const [code, ch] of Object.entries(CODES)) {
-  past[ch] = $('Read ' + code).all().map(i => i.json).filter(r => r.title).map(r => r.title);
+  rowsOf[code] = $('Read ' + code).all().map(i => i.json);
+  past[ch] = rowsOf[code].filter(r => r.title).map(r => r.title);
 }
 const clips = ($('List gameplay clips').first().json.clips || []);
 // TIN sleep videos from week 3 (owner, 6 Dec 2026): reuse the pictures of finished long episodes,
 // so a sleep video costs only its voice. Before that, or with fewer than 3 episodes, it gets new art.
-const tinRows = $('Read TIN').all().map(i => i.json);
+const tinRows = rowsOf.TIN;
 const tinDone = tinRows.filter(r => r.format === 'long' && ['Approved', 'Published'].includes(r.status))
   .slice(-4).map(r => { let sp = []; try { sp = JSON.parse(r.scene_prompts); } catch (e) {}
     return { id: r.id, title: r.title, scenes: sp.map((s, n) => ({ n, s })).filter(x => x.s.shot && !x.s.clip && !x.s.from) }; })
@@ -313,47 +332,148 @@ const reuseText = reuseSleep ? tinDone.map(e => `Episode ${e.id}: ${e.title}\n` 
   `- ${e.id}:${x.n} | ${x.s.shot} | ${String(x.s.say || '').split(' ').slice(0, 25).join(' ')}`).join('\n')).join('\n\n') : '';
 const clipText = clips.map(c => `- ${c.file}${c.note ? ': ' + c.note : ''}`).join('\n');
 const tomorrow = new Date(Date.now() + 2 * 864e5).getDay(); // posting day: 0 Sun ... 6 Sat (name kept)
+const todayIst = new Date(Date.now() + 5.5 * 3600e3).getUTCDay();
 const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
 
+// ---- Follow-ups (17 Dec 2026): a public video 1-14 days old with at least twice its channel's usual
+// views per hour (median of the same format) gets one follow-up. Done once per winner: the follow-up's
+// topic starts "[sequel of <youtube id>]".
+const stats = {};
+for (const v of ($('YouTube: our recent videos').first().json.items || [])) {
+  if (!v.status || v.status.privacyStatus !== 'public' || !v.snippet || !v.statistics) continue;
+  const ageH = (Date.now() - Date.parse(v.snippet.publishedAt)) / 3600e3, views = Number(v.statistics.viewCount || 0);
+  if (ageH >= 24) stats[v.id] = { views, vph: views / ageH };
+}
+const followedUp = new Set();
+for (const rows of Object.values(rowsOf)) for (const r of rows)
+  for (const m of String((r.topic || '') + ' ' + (r.notes || '')).matchAll(/sequel of ([\w-]{11})/g)) followedUp.add(m[1]);
+const median = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+const winner = (codes, format) => {
+  const rows = codes.flatMap(c => rowsOf[c]).filter(r => r.format === format && stats[r.youtube_id]);
+  if (rows.length < 3) return null;  // too few videos to know what "usual" is
+  const usual = median(rows.map(r => stats[r.youtube_id].vph));
+  const best = rows.map(r => ({ r, s: stats[r.youtube_id] }))
+    .filter(x => usual > 0 && x.s.vph >= 2 * usual && x.s.views >= 300 && !followedUp.has(x.r.youtube_id))
+    .sort((a, b) => b.s.vph - a.s.vph)[0];
+  return best ? { youtube_id: best.r.youtube_id, title: best.r.title, topic: best.r.topic, format,
+                  vph: Math.round(best.s.vph), times: Math.round(best.s.vph / usual * 10) / 10 } : null;
+};
+
+// ---- TIN hot lane: one Short a day on the Minecraft topic rising fastest. Searches rotate by weekday
+// (each search costs 100 of the 10,000 daily YouTube units). Minecraft only during the trial that started
+// 25 Dec 2026 (owner): 10 days, compared with the evergreen Shorts of 9-26 Dec. No GTA in this lane.
+const HOT_QUERIES = ['minecraft news', 'minecraft', 'minecraft secrets', 'minecraft update', 'minecraft java bedrock', 'minecraft theory', 'minecraft facts'];
+
 // Weekly plan per channel. Edit here to change what is written and when.
-const channels = [
-  // TIN: Minecraft series since 6 Dec 2026. Short daily, long Wed + Sat, a calm sleep video on Sun
-  // (its own job: a one-hour script needs the whole answer to itself). Clips are optional now.
-  { code: 'TIN', channel: 'gta', language: 'en', query: 'minecraft history', enabled: true,
-    formats: ['short', ...([3, 6].includes(tomorrow) ? ['long'] : [])] },
-  { code: 'TIN', channel: 'gta', language: 'en', query: 'minecraft facts to fall asleep to', enabled: true,
+const ON_GAD = """ + ("true" if CHANNELS["GAD"]["youtube"] and not CHANNELS["GAD"].get("twin_of") else "false") + r""";
+const jobs = [
+  // TIN evergreen: Minecraft series since 6 Dec 2026, long Wed + Sat (written two days ahead).
+  { code: 'TIN', channel: 'gta', language: 'en', lane: 'evergreen', enabled: true,
+    searches: [{ q: 'minecraft history', lang: 'en', label: 'Search "minecraft history"' }],
+    formats: [3, 6].includes(tomorrow) ? ['long'] : [], sequel: winner(['TIN'], 'long') },
+  // TIN sleep video on Sun (its own job: a one-hour script needs the whole answer to itself).
+  { code: 'TIN', channel: 'gta', language: 'en', lane: 'evergreen', enabled: true,
+    searches: [{ q: 'minecraft facts to fall asleep to', lang: 'en', label: 'Search "minecraft facts to fall asleep to"' }],
     formats: [0].includes(tomorrow) ? ['sleep'] : [] },
-  { code: 'GAF', channel: 'kids_en', language: 'en', query: 'bedtime story for kids', enabled: true,
+  // TIN hot lane: the daily Short, published as soon as it is approved.
+  { code: 'TIN', channel: 'gta', language: 'en', lane: 'hot', enabled: true,
+    searches: [{ q: HOT_QUERIES[todayIst], lang: 'en', label: `Search "${HOT_QUERIES[todayIst]}"` }],
+    formats: ['short'], sequel: winner(['TIN'], 'short') },
+  // GAF: unchanged by the TIN trial (owner, 25 Dec 2026: Minecraft only).
+  { code: 'GAF', channel: 'kids_en', language: 'en', lane: 'evergreen', enabled: true,
+    searches: [{ q: 'bedtime story for kids', lang: 'en', label: '' }],
     formats: [...([2, 5].includes(tomorrow) ? ['long'] : []), ...([1, 3, 5].includes(tomorrow) ? ['short'] : [])] },
-  { code: 'GAD', channel: 'kids_hi', language: 'hi', query: 'hindi moral stories for kids', enabled: """ + ("true" if CHANNELS["GAD"]["youtube"] and not CHANNELS["GAD"].get("twin_of") else "false") + r""", // off while GAD is made as Hindi twins of GAF
+  { code: 'GAD', channel: 'kids_hi', language: 'hi', lane: 'evergreen', enabled: ON_GAD, // off while GAD is made as Hindi twins of GAF
+    searches: [{ q: 'hindi moral stories for kids', lang: 'hi', label: 'Search "hindi moral stories for kids"' }],
     formats: [...([0].includes(tomorrow) ? ['long'] : []), ...([2, 4].includes(tomorrow) ? ['short'] : [])] },
 ];
-return channels.filter(c => c.enabled && c.formats.length)
-  .map(c => ({ json: { ...c, publishedAfter: weekAgo, past_titles: (past[c.channel] || []).slice(-30),
-                       clips: c.channel === 'gta' ? clipText : '',
-                       reuse: c.formats.includes('sleep') ? reuseText : '' } }));
+return jobs.filter(c => c.enabled && c.formats.length).flatMap((c, k) => {
+  const job = { ...c, k, past_titles: (past[c.channel] || []).slice(-30),
+                clips: c.channel === 'gta' ? clipText : '', reuse: c.formats.includes('sleep') ? reuseText : '' };
+  delete job.searches;
+  return c.searches.map(s => ({ json: { k, q: s.q, lang: s.lang, label: s.label, publishedAfter: weekAgo, job } }));
+});
 """
-code(w, "Build channel jobs", BUILD_JOBS, [x + 160, 300])
+code(w, "Build channel jobs", BUILD_JOBS, [x + 380, 480])
 http(w, "YouTube: what is trending", [x + 380, 300], "GET",
      "https://www.googleapis.com/youtube/v3/search",
-     query=[("part", "snippet"), ("q", "={{ $json.query }}"), ("type", "video"),
-            ("order", "viewCount"), ("maxResults", "20"),
+     query=[("part", "snippet"), ("q", "={{ $json.q }}"), ("type", "video"),
+            ("order", "viewCount"), ("maxResults", "25"),
             ("publishedAfter", "={{ $json.publishedAfter }}"),
-            ("relevanceLanguage", "={{ $json.language }}")],
+            ("relevanceLanguage", "={{ $json.lang }}")],
      cred="youTubeOAuth2Api")
 w.nodes[-1]["_youtube"] = CHANNELS["TIN"]["youtube"]  # search only; any channel's login works
+code(w, "Trend ids", r"""
+const items = $json.items || [];
+return { json: { ids: items.map(v => v.id && v.id.videoId).filter(Boolean).join(',') || 'none',
+                 channels: [...new Set(items.map(v => v.snippet && v.snippet.channelId).filter(Boolean))].join(',') || 'none' } };
+""", [x + 600, 120], each=True)
+# Views and channel sizes, so outliers (small channel, big views) can be told apart. 1 unit each.
+http(w, "YouTube: trend stats", [x + 820, 120], "GET", "https://www.googleapis.com/youtube/v3/videos",
+     query=[("part", "snippet,statistics"), ("id", "={{ $json.ids }}"), ("maxResults", "50")],
+     cred="youTubeOAuth2Api", alwaysOutputData=True, onError="continueRegularOutput")
+w.nodes[-1]["_youtube"] = CHANNELS["TIN"]["youtube"]
+http(w, "YouTube: trend channels", [x + 1040, 120], "GET", "https://www.googleapis.com/youtube/v3/channels",
+     query=[("part", "statistics"), ("id", "={{ $('Trend ids').item.json.channels }}"), ("maxResults", "50")],
+     cred="youTubeOAuth2Api", alwaysOutputData=True, onError="continueRegularOutput")
+w.nodes[-1]["_youtube"] = CHANNELS["TIN"]["youtube"]
+code(w, "Score trends", r"""
+// One search's videos with views, views per hour and channel size. ratio = views / channel size
+// (at least 1,000): a high ratio means the topic, not the channel, is pulling the views.
+const s = $('Build channel jobs').item.json;
+const subs = {};
+for (const c of ($json.items || [])) subs[c.id] = c.statistics && !c.statistics.hiddenSubscriberCount ? Number(c.statistics.subscriberCount || 0) : null;
+const vids = ($('YouTube: trend stats').item.json.items || []).filter(v => v.snippet && v.statistics).map(v => {
+  const views = Number(v.statistics.viewCount || 0), ageH = Math.max(1, (Date.now() - Date.parse(v.snippet.publishedAt)) / 3600e3);
+  const sb = subs[v.snippet.channelId] ?? null;
+  return { title: v.snippet.title, channel: v.snippet.channelTitle, views, vph: Math.round(views / ageH), subs: sb,
+           ratio: sb === null ? null : views / Math.max(sb, 1000) };
+});
+return { json: { k: s.k, label: s.label, vids } };
+""", [x + 1260, 120], each=True)
 
 PACK = r"""
-const job = $('Build channel jobs').item.json;
-const trending = ($json.items || []).map(v => `- ${v.snippet.title} (${v.snippet.channelTitle})`).join('\n');
-const user = `Channel: ${job.channel}\nLanguage: ${job.language}\nWrite these videos for the day after tomorrow: ${job.formats.join(', ')}\n\n` +
-  `Top videos on this subject in the last 7 days (learn what topics and hooks work; never copy):\n${trending}\n\n` +
-  `Our last 30 titles on this channel (do not repeat):\n${job.past_titles.map(t => '- ' + t).join('\n') || '- none yet'}` +
-  (job.clips ? `\n\nOur recorded gameplay clips (write only about these):\n${job.clips}` : '') +
-  (job.reuse ? `\n\nPictures you may reuse for the sleep video (id:scene | picture | what it showed):\n${job.reuse}` : '');
-return { json: { ...job, user_prompt: user } };
+// Put each job's searches back together and write its request to Claude.
+const jobs = {};
+for (const it of $('Build channel jobs').all()) jobs[it.json.k] = it.json.job;
+const searches = $input.all().map(i => i.json);
+const n = v => v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : String(v);
+const line = v => `- ${v.title} (${v.channel}; ${n(v.views)} views, ${n(v.vph)}/hour, ` +
+  (v.subs === null ? 'subscribers hidden' : n(v.subs) + ' subscribers') + (v.ratio >= 3 ? `, ${Math.round(v.ratio)}x its channel size` : '') + ')';
+const out = [];
+// Kids channels keep the request they had before the TIN trial, word for word.
+const plain = (job, vids) => `Channel: ${job.channel}\nLanguage: ${job.language}\nWrite these videos for the day after tomorrow: ${job.formats.join(', ')}\n\n` +
+  `Top videos on this subject in the last 7 days (learn what topics and hooks work; never copy):\n${vids.slice(0, 20).map(v => `- ${v.title} (${v.channel})`).join('\n')}\n\n` +
+  `Our last 30 titles on this channel (do not repeat):\n${job.past_titles.map(t => '- ' + t).join('\n') || '- none yet'}`;
+for (const k of Object.keys(jobs).map(Number).sort((a, b) => a - b)) {
+  const job = jobs[k];
+  if (job.channel !== 'gta') {
+    out.push({ json: { ...job, user_prompt: plain(job, searches.filter(s => s.k === k).flatMap(s => s.vids || [])) } });
+    continue;
+  }
+  const trends = searches.filter(s => s.k === k).map(s => {
+    const vids = s.vids || [];
+    const outliers = vids.filter(v => v.ratio !== null && v.ratio >= 3 && v.views >= 5000).sort((a, b) => b.ratio - a.ratio).slice(0, 8);
+    const rest = vids.filter(v => !outliers.includes(v)).sort((a, b) => b.vph - a.vph).slice(0, 10);
+    return `${s.label}, last 7 days\nOutliers: small channels with far more views than subscribers (the topic is pulling the views, not the channel; the strongest signal):\n` +
+      (outliers.map(line).join('\n') || '- none this week') + `\nOther top videos, fastest first:\n` + (rest.map(line).join('\n') || '- none');
+  }).join('\n\n');
+  const lane = job.lane === 'hot'
+    ? `Lane: HOT. Write the Short on the topic rising fastest in the trend list below. Minecraft only, no GTA (see "Hot lane" in your rules). It is published as soon as it is approved, usually today.`
+    : `Write these videos for the day after tomorrow.`;
+  const sq = job.sequel ? `\n\nFollow-up: our ${job.sequel.format} "${job.sequel.title}" (topic: ${job.sequel.topic}) is getting ${job.sequel.vph} views per hour, ` +
+      `${job.sequel.times}x our usual. Make the ${job.sequel.format} you write today its follow-up (see "Follow-ups" in your rules) and set "sequel_of": "${job.sequel.youtube_id}".` +
+      (job.lane === 'hot' ? ' Today the follow-up takes the place of a new rising topic.' : '') : '';
+  const user = `Channel: ${job.channel}\nLanguage: ${job.language}\n${lane}\nFormats: ${job.formats.join(', ')}${sq}\n\n` +
+    `Trends (learn which topics and hooks work; never copy):\n${trends}\n\n` +
+    `Our last 30 titles on this channel (do not repeat):\n${job.past_titles.map(t => '- ' + t).join('\n') || '- none yet'}` +
+    (job.clips ? `\n\nOur recorded gameplay clips (write only about these):\n${job.clips}` : '') +
+    (job.reuse ? `\n\nPictures you may reuse for the sleep video (id:scene | picture | what it showed):\n${job.reuse}` : '');
+  out.push({ json: { ...job, user_prompt: user } });
+}
+return out;
 """
-code(w, "Pack trend context", PACK, [x + 600, 300], each=True)
+code(w, "Pack trend context", PACK, [x + 600, 300])
 # Scripts go through Anthropic's Message Batches API: half price, same model and answers, ready
 # within minutes to a few hours (always long before the videos are due). The system prompt is cached.
 code(w, "Batch request", r"""
@@ -384,12 +504,15 @@ for (const l of lines) {
       body: { kind: 'scripts', model: $env.CLAUDE_MODEL, usage: u, batch: true, channel: 'all', row: 'daily scripts' } });
   } catch (e) { /* ledger is best-effort */ }
 }
-return lines.filter(l => l.result && l.result.type === 'succeeded').map(l => ({ json: l.result.message }));
+// _job: which job (= its "Pack trend context" item) the answer belongs to
+return lines.filter(l => l.result && l.result.type === 'succeeded')
+  .map(l => ({ json: { ...l.result.message, _job: Number(l.custom_id.split('-')[1]) } }));
 """, [x + 1920, 480])
 
 PARSE = r"""
 // Turn Claude's JSON answer into one Sheet row per video. Row ids start with the channel code.
 const CODE_OF = """ + json.dumps(CODE_OF) + r""";
+const JOBS = $('Pack trend context').all().map(i => i.json);
 const out = [];
 // drop empty defaults so long sleep storyboards fit in one Sheets cell (max 50,000 characters)
 const compact = sp => JSON.stringify((sp || []).map(s => Object.fromEntries(Object.entries(s).filter(([k, v]) =>
@@ -399,6 +522,9 @@ for (const item of $input.all()) {
   const start = text.indexOf('['), end = text.lastIndexOf(']');
   let videos = [];
   try { videos = JSON.parse(text.slice(start, end + 1)); } catch (e) { continue; }
+  const job = JOBS[item.json._job] || {};
+  // hot lane: pictures drawn live (no half-price batch), so the Short can go out the day it is written
+  const notes = job.lane === 'hot' ? 'written by n8n; hot lane' : 'written by n8n; batch pictures';
   for (const v of videos) {
     const code = CODE_OF[v.channel] || 'ALL';
     if (compact(v.scene_prompts).length > 49000) continue;  // too big for a Sheets cell: skipped, never half-written
@@ -410,14 +536,16 @@ for (const item of $input.all()) {
       tab: code,
       id: `${code.toLowerCase()}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       status: empty ? 'Error' : 'Scripted', created: new Date().toISOString().slice(0, 10),
-      channel: v.channel, language: v.language, format: v.format, topic: v.topic,
+      channel: v.channel, language: v.language, format: v.format,
+      // a follow-up is marked in its topic (notes are overwritten at publishing), so a winner gets only one
+      topic: job.sequel && v.sequel_of === job.sequel.youtube_id && v.format === job.sequel.format ? `[sequel of ${v.sequel_of}] ${v.topic}` : v.topic,
       title: v.title, description: v.description, tags: v.tags,
       // the spoken script is always exactly the scene lines, so the board never disagrees with the video
       script: (v.scene_prompts || []).every(s => s.say) ? v.scene_prompts.map(s => s.say.trim()).join(' ') : v.script,
       scene_prompts: compact(v.scene_prompts), thumbnail_prompt: v.thumbnail_prompt,
       thumbnail_text: v.thumbnail_text || '', made_for_kids: !!v.made_for_kids,
       synthetic: !!v.synthetic, job_id: '', video_url: '', thumbnail_url: '',
-      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: empty ? 'scriptwriter returned an empty storyboard; ask Claude to rewrite it' : 'written by n8n; batch pictures', publish_at: ''
+      youtube_id: '', instagram_id: '', published: '', views_48h: '', notes: empty ? 'scriptwriter returned an empty storyboard; ask Claude to rewrite it' : notes, publish_at: ''
     }});
   }
 }
@@ -446,7 +574,7 @@ return [{ json: { text: (parts.length ? '📝 New scripts on the board: ' + part
 telegram(w, "Tell me", "={{ $json.text }}", [x + 1480, y + 60])
 http(w, "Send first pictures to batch", [x + 1260, y + 240], "POST", "http://producer:8000/prefetch",
      headers=[("x-token", "={{ $env.PRODUCER_TOKEN }}")], executeOnce=True,
-     json_body="={{ JSON.stringify({ rows: $('Parse scripts into rows').all().map(i => i.json) }) }}")
+     json_body="={{ JSON.stringify({ rows: $('Parse scripts into rows').all().map(i => i.json).filter(r => /batch pictures/.test(r.notes)) }) }}")
 w.nodes[-1]["onError"] = "continueRegularOutput"  # a batch problem only means the render draws at full price
 w.link("Parse scripts into rows", "Send first pictures to batch")
 w.link("Parse scripts into rows", "Count")
@@ -455,8 +583,9 @@ for code_, cfg_ in CHANNELS.items():
     if cfg_.get("twin_of"):
         add_twin_nodes(w, f"Rows for {cfg_['twin_of']}", code_, x + 1700, y + 240)
 reads = [f"Read {c}" for c in CHANNELS]
-w.chain("Daily 6 am IST", *reads, "List gameplay clips", "Build channel jobs", "YouTube: what is trending",
-        "Pack trend context", "Batch request")
+w.chain("Daily 6 am IST", *reads, "List gameplay clips", "Our recent video ids", "YouTube: our recent videos",
+        "Build channel jobs", "YouTube: what is trending", "Trend ids", "YouTube: trend stats", "YouTube: trend channels",
+        "Score trends", "Pack trend context", "Batch request")
 retry_sheets(w)
 w.dump(KIT / "n8n/ALL_01_scripts.json")
 
@@ -596,6 +725,7 @@ def build_publish(code_):
       if (sp.length && sp.every(s => s.compile)) return sp.every(s => ownDone.has(s.compile)); // a compilation waits for its episodes
       return true;
     });
+    rows.sort((a, b) => /hot lane/.test(String(b.notes || '')) - /hot lane/.test(String(a.notes || '')));  // hot-lane Shorts render first
     return rows.slice(0, """ + str(cfg.get("renders_per_run", 1)) + r""").map(r => ({ json: { ...r, tab: '""" + code_ + r"""' } }));
     """, [440, 120])
     w.add("Render & approve", "n8n-nodes-base.executeWorkflow", 1.2,
@@ -614,8 +744,9 @@ def build_publish(code_):
     const IST = 5.5 * 3600e3, taken = new Set(all.map(r => Date.parse(r.publish_at)).filter(t => t > 0));
     const nextSlot = fmt => {  // next free calendar slot at least 2 h away (time to process)
       const s = SLOTS[fmt]; if (!s) return '';
-      const [h, m] = s[1].split(':').map(Number), now = new Date(Date.now() + IST);
-      for (let d = 0; d < 60; d++) {
+      const now = new Date(Date.now() + IST);
+      for (let d = 0; d < 60; d++) for (const time of s.slice(1)) {
+        const [h, m] = time.split(':').map(Number);
         const t = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + d, h, m) - IST;
         if (!s[0].includes(new Date(t + IST).getUTCDay()) || t < Date.now() + 2 * 3600e3 || taken.has(t)) continue;
         taken.add(t);
