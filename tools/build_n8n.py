@@ -665,6 +665,18 @@ w.link("Error?", "Wait 4 min", 1)
 w.chain("Mark error", "Board: error", "Error alert")
 w.chain("Mark review", "Board: review", "Telegram: approve?", "Approved or redo", "Board: decision",
         "Confirm text", "Telegram: confirm")
+# The producer can refuse a row (for example an empty storyboard). Mark it Error and alert, instead of
+# leaving it Scripted, where the next run picks it again and the rows behind it never render (21-22 Dec).
+next(n for n in w.nodes if n["name"] == "Producer: start render")["onError"] = "continueErrorOutput"
+code(w, "Mark start failed", r"""
+const e = $json.error || {};
+const why = String(e.description || e.message || JSON.stringify(e)).slice(0, 300);
+return { json: { id: $('Render request').first().json.id, status: 'Error', notes: 'render refused: ' + why } };
+""", [440, 480], each=True)
+w.link("Producer: start render", "Mark start failed", 1)
+w.link("Mark start failed", "Board: error")
+# A Google Sheets 503 lost an approval on 20 Dec: retry board writes instead of failing the run.
+retry_sheets(w)
 w.dump(KIT / "n8n/ALL_render_approve.json")
 
 
