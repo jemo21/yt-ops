@@ -27,7 +27,7 @@ DEFAULT_PRICES = {
     "gemini-2.5-flash-preview-tts": {"input_per_m": 0.50, "audio_out_per_m": 10.00},
     "gemini-3.8-flash-tts": {"input_per_m": 0.50, "audio_out_per_m": 9.00, "flex_discount": 0.5,
                              "from_date": {"2027-01-01": {"input_per_m": 1.00, "audio_out_per_m": 18.00}}},
-    "claude-sonnet-5-5": {"input_per_m": 2.00, "output_per_m": 10.00, "cache_read_per_m": 0.20,
+    "claude-sonnet-5-5": {"input_per_m": 2.00, "output_per_m": 10.00, "cache_read_per_m": 0.10,
                           "cache_write_per_m": 2.50, "batch_discount": 0.5},
     "motion_clip_estimate": 0.40,
     "elevenlabs_marginal": 0.0,
