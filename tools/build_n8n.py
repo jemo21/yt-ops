@@ -312,7 +312,8 @@ BUILD_JOBS = r"""
 // each carries its job, and "Pack trend context" puts the searches of one job back together.
 // Evergreen videos are written two days ahead (since 9 Dec 2026): their first pictures go to the
 // half-price Gemini Batch API (producer/batch_pictures.py). The TIN hot lane (17 Dec 2026) is written for
-// "as soon as approved": its pictures are drawn live at full price, so a rising topic is not two days late.
+// "as soon as approved". Since 1 Jan 2027 its first pictures go to the batch too, but its render waits at
+// most an hour for them (a batch usually comes back in 10-25 minutes), then draws the rest live.
 const CODES = """ + json.dumps({k: v["channel"] for k, v in CHANNELS.items()}) + r""";
 const rowsOf = {}, past = {};
 for (const [code, ch] of Object.entries(CODES)) {
@@ -523,8 +524,8 @@ for (const item of $input.all()) {
   let videos = [];
   try { videos = JSON.parse(text.slice(start, end + 1)); } catch (e) { continue; }
   const job = JOBS[item.json._job] || {};
-  // hot lane: pictures drawn live (no half-price batch), so the Short can go out the day it is written
-  const notes = job.lane === 'hot' ? 'written by n8n; hot lane' : 'written by n8n; batch pictures';
+  // hot lane: first pictures also go to the half-price batch (1 Jan 2027), but its render waits at most an hour
+  const notes = job.lane === 'hot' ? 'written by n8n; hot lane; batch pictures' : 'written by n8n; batch pictures';
   for (const v of videos) {
     const code = CODE_OF[v.channel] || 'ALL';
     if (compact(v.scene_prompts).length > 49000) continue;  // too big for a Sheets cell: skipped, never half-written
@@ -683,6 +684,7 @@ def build_publish(code_):
     // A row renders as soon as its batch is back (or failed, or had nothing to draw), so the owner has
     // about two days for approval and fixes. A batch still running after 20 h is not waited for (the
     // render draws the rest live); a row the producer knows nothing about waits until the next IST day.
+    // Hot-lane Shorts (1 Jan 2027) wait at most an hour for their batch, and never for a day.
     const todayIst = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
     const batchRows = own.filter(r => r.status === 'Scripted' && /batch pictures/.test(String(r.notes || '')));
     let batch = null;
@@ -695,8 +697,9 @@ def build_publish(code_):
     }
     const picturesReady = r => {
       const st = batch && batch[r.id];
-      if (!st) return String(r.created || '').slice(0, 10) < todayIst;
-      if (['PENDING', 'RUNNING'].includes(st.state)) return Date.now() / 1000 - (st.submitted_ts || 0) > 20 * 3600;
+      const hot = /hot lane/.test(String(r.notes || ''));
+      if (!st) return hot || String(r.created || '').slice(0, 10) < todayIst;
+      if (['PENDING', 'RUNNING'].includes(st.state)) return Date.now() / 1000 - (st.submitted_ts || 0) > (hot ? 3600 : 20 * 3600);
       return true;
     };
     const rows = own.filter(r => r.status === 'Scripted').filter(r => {

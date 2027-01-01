@@ -178,7 +178,12 @@ def day_summary(date=None):
         if not ok:
             unpriced.add(ln.get("model", "?"))
     by_kind, by_channel, by_row = {}, {}, {}
+    image_modes = {"batch": {"calls": 0, "usd": 0.0}, "live": {"calls": 0, "usd": 0.0}}
     for ln in lines:
+        if ln["kind"] == "image":
+            m = image_modes["batch" if ln.get("batch") else "live"]
+            m["calls"] += 1
+            m["usd"] += ln["usd"]
         k = by_kind.setdefault(ln["kind"], {"calls": 0, "usd": 0.0})
         k["calls"] += 1
         k["usd"] += ln["usd"]
@@ -192,6 +197,7 @@ def day_summary(date=None):
             "usd_to_inr": rate,
             "by_kind": {k: {"calls": v["calls"], "usd": round(v["usd"], 2)} for k, v in by_kind.items()},
             "by_channel": {k: round(v, 2) for k, v in by_channel.items()},
+            "image_modes": {k: {"calls": v["calls"], "usd": round(v["usd"], 2)} for k, v in image_modes.items()},
             "top_videos": dict(sorted(((k, round(v, 2)) for k, v in by_row.items()), key=lambda x: -x[1])[:5]),
             "unpriced_models": sorted(unpriced),
             "not_included": "fixed monthly costs (server, ElevenLabs plan, subscriptions); motion clips are a per-clip estimate"}

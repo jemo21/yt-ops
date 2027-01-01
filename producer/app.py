@@ -121,6 +121,24 @@ def prefetch_status(ids: str = "", x_token: str = Header(default="")):
     return batch_pictures.status(set(filter(None, ids.split(","))) or None)
 
 
+@app.post("/model-test")
+def model_test_start(body: dict, x_token: str = Header(default="")):
+    """Draw chosen scenes of a board row with two image models side by side (model_test.py). Paid."""
+    check(x_token)
+    import model_test
+    try:
+        return model_test.start(body)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/model-test")
+def model_test_status(row: str, x_token: str = Header(default="")):
+    check(x_token)
+    import model_test
+    return model_test.status(row)
+
+
 @app.get("/health")
 def health():
     """busy = a video is being made, or a finished one has not been collected by n8n yet
