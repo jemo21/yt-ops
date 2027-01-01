@@ -23,6 +23,8 @@ DEFAULT_PRICES = {
     "usd_to_inr": 95.0,
     "gemini-nano-banana-2.1": {"input_per_m": 1.50, "text_out_per_m": 7.50, "image_out_per_m": 30.00,
                                "per_image_fallback": 0.0336, "batch_discount": 0.5},
+    "gemini-nano-banana-3": {"input_per_m": 1.50, "text_out_per_m": 7.50, "image_out_per_m": 30.00,
+                               "per_image_fallback": 0.0336, "batch_discount": 0.5},
     "gemini-3.1-flash-tts-preview": {"input_per_m": 1.00, "audio_out_per_m": 20.00},
     "gemini-2.5-flash-preview-tts": {"input_per_m": 0.50, "audio_out_per_m": 10.00},
     "gemini-3.8-flash-tts": {"input_per_m": 0.50, "audio_out_per_m": 9.00, "flex_discount": 0.5,
