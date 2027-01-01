@@ -50,6 +50,11 @@ IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gemini-nano-banana-2.1")
 THUMB_MODEL = os.environ.get("THUMB_MODEL", "gemini-nano-banana-2.1")
 IMAGE_MODEL = MODEL_UPGRADES.get(IMAGE_MODEL, IMAGE_MODEL)
 THUMB_MODEL = MODEL_UPGRADES.get(THUMB_MODEL, THUMB_MODEL)
+# Scene pictures use Nano Banana 3 from 1 Jan 2027: same price, and in the A/B test (POST /model-test)
+# it passed review 12/12 like 2.1 and kept "faceless" figures that 2.1 drew with faces.
+# Thumbnails stay on 2.1 (not tested). Set IMAGE_MODEL_KEEP=1 to keep 2.1 for scenes.
+if IMAGE_MODEL == "gemini-nano-banana-2.1" and not os.environ.get("IMAGE_MODEL_KEEP"):
+    IMAGE_MODEL = "gemini-nano-banana-3"
 # Seedance motion shots: three interchangeable providers. The first one with a key is used,
 # unless MOTION_PROVIDER names one (openrouter | byteplus | fal | off).
 OPENROUTER_KEY = os.environ.get("OPENROUTER_API_KEY", "")
